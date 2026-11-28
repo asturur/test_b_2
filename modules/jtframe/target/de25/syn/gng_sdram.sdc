@@ -2,7 +2,10 @@
 # forwarded game PLL clock. Values include the board flight-time mismatch.
 set dram_clk [get_ports DRAM_CLK]
 set pll_out [get_pins {core|game_clocks|system_pll|system_pll|tennm_ph2_iopll|out_clk[1]}]
-create_generated_clock -name DE25_JT_SDRAM -source $pll_out $dram_clk
+# This file is also sourced before the common asynchronous clock groups.
+if {[get_collection_size [get_clocks -nowarn DE25_JT_SDRAM]] == 0} {
+    create_generated_clock -name DE25_JT_SDRAM -source $pll_out $dram_clk
+}
 set dram_ref [get_clocks DE25_JT_SDRAM]
 set dq [get_ports {DRAM_DQ[*]}]
 set dram_out [get_ports {

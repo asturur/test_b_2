@@ -16,7 +16,7 @@ modules/jtframe/target/de25/copy-project.py gng
 
 The folder to zip is `release/jtgng-de25/`. Open `jtgng.qpf` inside it.
 
-The board sources come from MiSTer-DE25-Nano revision `4b2aef2cd3656099155e87fe2468ae80a3db83de`. The `platform/de25_mister_menu_top.sv` file defines the active top, `de25_mister_top`. It instantiates the JTFRAME `emu` on the shared framework's 46-bit HPS bus. The standalone copy’s `sys/` contains the entire upstream `shared/mister/sys` distribution. The manifest selects the framework modules used by the persona. The OSD incorporates the platform's Menu patches 0006, 0007 and 0009 through 0011. The clocked HQ2x output is declared as a register.
+The board sources come from MiSTer-DE25-Nano revision `4b2aef2cd3656099155e87fe2468ae80a3db83de`. The `platform/de25_mister_menu_top.sv` file defines the active top, `de25_mister_top`. It instantiates the JTFRAME `emu` on the shared framework's 46-bit HPS bus. The standalone copy’s `sys/` contains the DE25 target’s local MiSTer framework sources. The manifest selects the framework modules used by the persona. The OSD incorporates the platform's Menu patches 0006, 0007 and 0009 through 0011. The clocked HQ2x output is declared as a register.
 
 ## Game clocks
 
@@ -28,4 +28,22 @@ The programmer reads the existing routing and derives the VCO frequency from the
 
 ## Building the FPGA image
 
-Source generation runs without Quartus. FPGA fitting requires the Agilex 5 device backend, generated PLL IP, the licensed rev-B GHRD in `ip/terasic-ghrd`, and the matching FDCD HPS configuration. Run the Tcl recipes from the generated project's `ip/` directory. The V2 persona flow uses the Menu's synthesized FDCD partition with `DE25_HPS_PARTITION_MODE=reuse` and `DE25_HPS_PARTITION_QDB` pointing to that QDB. PLL solver results and timing closure still need verification.
+Source generation runs without Quartus. FPGA fitting requires the Agilex 5 device backend, generated PLL IP, the licensed rev-B GHRD in `ip/terasic-ghrd`, and the matching FDCD HPS configuration. Run the Tcl recipes from the generated project's `ip/` directory. The V2 persona flow uses the Menu's synthesized FDCD partition with `DE25_HPS_PARTITION_MODE=reuse` and `DE25_HPS_PARTITION_QDB` pointing to that QDB. The GNG 48 MHz standalone project passed fitting and timing on Quartus Pro 25.3.1 patch 1.02. Other clock configurations still need their own timing and hardware checks.
+
+## GNG resolution and reset validation
+
+The DE25 sources include the Quartus compatibility fixes, related game/SDRAM
+clock constraints, synchronized PLL-lock release, and explicit video-counter
+state used in the validated GNG project. The video query now reports 256x224.
+The separate CLOCK1 reference/startup path remains available for other cores.
+
+Run the counter and reset simulations with Icarus Verilog and Python 3:
+
+```sh
+modules/jtframe/target/de25/ver/test-video-reset.sh
+```
+
+The [GNG JTAG test](ver/gng-jtag/README.md) documents the three successful
+reset/start cycles, the coin-pulse correction, and the limits of that hardware
+test. Its read-only input diagnostics are opt-in with
+`jtcore gng -t de25 -d DE25_GNG_DIAGNOSTICS`.

@@ -362,6 +362,16 @@ always@(posedge clk_sys) begin : uio_block
 		end else begin
 
 			casex(cmd)
+`ifdef DE25_GNG_DIAGNOSTICS
+                // Read-only host-state diagnostics for DE25 hardware tests.
+                'h7e: case(byte_cnt)
+                    1: io_dout <= joystick_0[15:0];
+                    2: io_dout <= joystick_1[15:0];
+                    3: io_dout <= status[15:0];
+                    4: io_dout <= cfg;
+                    default: io_dout <= 16'hffff;
+                endcase
+`endif
 				// buttons and switches
 				'h01: cfg <= io_din;
 				'h02: if(byte_cnt==1) joystick_0[15:0] <= io_din; else joystick_0[31:16] <= io_din;
@@ -875,6 +885,35 @@ module video_calc
 	output reg [15:0] dout
 );
 
+// Explicit state scopes avoid dropped counter drivers in Quartus Pro 25.3.1.
+reg [31:0] vid_hcnt = 0;
+reg [31:0] vid_vcnt = 0;
+reg [31:0] vid_ccnt = 0;
+reg  [7:0] vid_nres = 0;
+reg  [1:0] vid_int  = 0;
+reg  [7:0] vid_pixrep;
+reg [15:0] vid_de_h;
+reg  [7:0] vid_de_v;
+reg [31:0] vid_htime = 0;
+reg [31:0] vid_vtime = 0;
+reg [31:0] vid_pix = 0;
+reg [31:0] vid_vtime_hdmi;
+
+	integer v_hcnt;
+	integer v_vcnt;
+	integer v_ccnt;
+	reg [7:0] v_pcnt;
+	reg [7:0] v_de_v;
+	reg [15:0] v_de_h;
+	reg v_old_vs = 0, v_old_hs = 0, v_old_hs_vclk = 0, v_old_de = 0, v_old_de_vclk = 0, v_old_de1 = 0, v_old_vmode = 0;
+	reg [3:0] v_resto = 0;
+	reg v_calch = 0;
+	integer t_vtime, t_htime, t_hcnt;
+	reg t_old_vs, t_old_hs, t_old_vs2, t_old_hs2, t_old_de, t_old_de2;
+	reg t_calch = 0;
+	integer hdmi_vtime;
+	reg hdmi_old_vs, hdmi_old_vs2;
+
 always @(posedge clk_sys) begin
 	case(par_num)
 		1: dout <= {video_rotated, |vid_int, vid_nres};
@@ -899,126 +938,97 @@ always @(posedge clk_sys) begin
 	endcase
 end
 
-reg [31:0] vid_hcnt = 0;
-reg [31:0] vid_vcnt = 0;
-reg [31:0] vid_ccnt = 0;
-reg  [7:0] vid_nres = 0;
-reg  [1:0] vid_int  = 0;
-reg  [7:0] vid_pixrep;
-reg [15:0] vid_de_h;
-reg  [7:0] vid_de_v;
 
 always @(posedge clk_vid) begin
-	integer hcnt;
-	integer vcnt;
-	integer ccnt;
-	reg [7:0] pcnt;
-	reg [7:0] de_v;
-	reg [15:0] de_h;
-	reg old_vs = 0, old_hs = 0, old_hs_vclk = 0, old_de = 0, old_de_vclk = 0, old_de1 = 0, old_vmode = 0;
-	reg [3:0] resto = 0;
-	reg calch = 0;
+	if(v_calch & de) v_ccnt <= v_ccnt + 1;
+	v_pcnt <= v_pcnt + 1'd1;
 
-	if(calch & de) ccnt <= ccnt + 1;
-	pcnt <= pcnt + 1'd1;
+	v_old_hs_vclk <= hs;
+	v_de_h <= v_de_h + 1'd1;
+	if(v_old_hs_vclk & ~hs) v_de_h <= 1;
 
-	old_hs_vclk <= hs;
-	de_h <= de_h + 1'd1;
-	if(old_hs_vclk & ~hs) de_h <= 1;
-
-	old_de_vclk <= de;
-	if(calch & ~old_de_vclk & de) vid_de_h <= de_h;
+	v_old_de_vclk <= de;
+	if(v_calch & ~v_old_de_vclk & de) vid_de_h <= v_de_h;
 
 	if(ce_pix) begin
-		old_vs <= vs;
-		old_hs <= hs;
-		old_de <= de;
-		old_de1 <= old_de;
-		pcnt <= 1;
+		v_old_vs <= vs;
+		v_old_hs <= hs;
+		v_old_de <= de;
+		v_old_de1 <= v_old_de;
+		v_pcnt <= 1;
 
-		if(~vs & ~old_de & de) vcnt <= vcnt + 1;
-		if(calch & de) hcnt <= hcnt + 1;
-		if(old_de & ~de) calch <= 0;
-		if(~old_de1 & old_de) vid_pixrep <= pcnt;
-		if(old_hs & ~hs) de_v <= de_v + 1'd1;
-		if(calch & ~old_de & de) vid_de_v <= de_v;
+		if(~vs & ~v_old_de & de) v_vcnt <= v_vcnt + 1;
+		if(v_calch & de) v_hcnt <= v_hcnt + 1;
+		if(v_old_de & ~de) v_calch <= 0;
+		if(~v_old_de1 & v_old_de) vid_pixrep <= v_pcnt;
+		if(v_old_hs & ~hs) v_de_v <= v_de_v + 1'd1;
+		if(v_calch & ~v_old_de & de) vid_de_v <= v_de_v;
 
-		if(old_vs & ~vs) begin
+		if(v_old_vs & ~vs) begin
 			vid_int <= {vid_int[0],f1};
 			if(~f1) begin
-				if(hcnt && vcnt) begin
-					old_vmode <= new_vmode;
+				if(v_hcnt && v_vcnt) begin
+					v_old_vmode <= new_vmode;
 
 					//report new resolution after timeout
-					if(resto) resto <= resto + 1'd1;
-					if(vid_hcnt != hcnt || vid_vcnt != vcnt || old_vmode != new_vmode) resto <= 1;
-					if(&resto) vid_nres <= vid_nres + 1'd1;
-					vid_hcnt <= hcnt;
-					vid_vcnt <= vcnt;
-					vid_ccnt <= ccnt;
+					if(v_resto) v_resto <= v_resto + 1'd1;
+					if(vid_hcnt != v_hcnt || vid_vcnt != v_vcnt || v_old_vmode != new_vmode) v_resto <= 1;
+					if(&v_resto) vid_nres <= vid_nres + 1'd1;
+					vid_hcnt <= v_hcnt;
+					vid_vcnt <= v_vcnt;
+					vid_ccnt <= v_ccnt;
 				end
-				vcnt <= 0;
-				hcnt <= 0;
-				ccnt <= 0;
-				calch <= 1;
-				de_v <= 0;
+				v_vcnt <= 0;
+				v_hcnt <= 0;
+				v_ccnt <= 0;
+				v_calch <= 1;
+				v_de_v <= 0;
 			end
 		end
 	end
 end
 
-reg [31:0] vid_htime = 0;
-reg [31:0] vid_vtime = 0;
-reg [31:0] vid_pix = 0;
 
 always @(posedge clk_100) begin
-	integer vtime, htime, hcnt;
-	reg old_vs, old_hs, old_vs2, old_hs2, old_de, old_de2;
-	reg calch = 0;
+	t_old_vs <= vs;
+	t_old_hs <= hs;
 
-	old_vs <= vs;
-	old_hs <= hs;
+	t_old_vs2 <= t_old_vs;
+	t_old_hs2 <= t_old_hs;
 
-	old_vs2 <= old_vs;
-	old_hs2 <= old_hs;
+	t_vtime <= t_vtime + 1'd1;
+	t_htime <= t_htime + 1'd1;
 
-	vtime <= vtime + 1'd1;
-	htime <= htime + 1'd1;
-
-	if(~old_vs2 & old_vs) begin
-		vid_pix <= hcnt;
-		vid_vtime <= vtime;
-		vtime <= 0;
-		hcnt <= 0;
+	if(~t_old_vs2 & t_old_vs) begin
+		vid_pix <= t_hcnt;
+		vid_vtime <= t_vtime;
+		t_vtime <= 0;
+		t_hcnt <= 0;
 	end
 
-	if(old_vs2 & ~old_vs) calch <= 1;
+	if(t_old_vs2 & ~t_old_vs) t_calch <= 1;
 
-	if(~old_hs2 & old_hs) begin
-		vid_htime <= htime;
-		htime <= 0;
+	if(~t_old_hs2 & t_old_hs) begin
+		vid_htime <= t_htime;
+		t_htime <= 0;
 	end
 
-	old_de   <= de;
-	old_de2  <= old_de;
+	t_old_de   <= de;
+	t_old_de2  <= t_old_de;
 
-	if(calch & old_de) hcnt <= hcnt + 1;
-	if(old_de2 & ~old_de) calch <= 0;
+	if(t_calch & t_old_de) t_hcnt <= t_hcnt + 1;
+	if(t_old_de2 & ~t_old_de) t_calch <= 0;
 end
 
-reg [31:0] vid_vtime_hdmi;
 always @(posedge clk_100) begin
-	integer vtime;
-	reg old_vs, old_vs2;
+	hdmi_old_vs <= vs_hdmi;
+	hdmi_old_vs2 <= hdmi_old_vs;
 
-	old_vs <= vs_hdmi;
-	old_vs2 <= old_vs;
+	hdmi_vtime <= hdmi_vtime + 1'd1;
 
-	vtime <= vtime + 1'd1;
-
-	if(~old_vs2 & old_vs) begin
-		vid_vtime_hdmi <= vtime;
-		vtime <= 0;
+	if(~hdmi_old_vs2 & hdmi_old_vs) begin
+		vid_vtime_hdmi <= hdmi_vtime;
+		hdmi_vtime <= 0;
 	end
 end
 

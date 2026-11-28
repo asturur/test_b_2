@@ -86,6 +86,18 @@ foreach pll_root {mister_pll de25_game_pll menu_core_pll inputtest_core_pll memt
     }
 }
 
+# JTFRAME uses a separate game PLL. Create its forwarded SDRAM clock before
+# clock groups are assembled, keeping every game output and the SDRAM pin
+# clock in one related domain, separate from the platform infrastructure PLL.
+set de25_jt_clocks [get_clocks -nowarn {
+    core|game_clocks|system_pll|system_pll_outclk*
+}]
+if {[get_collection_size $de25_jt_clocks] > 0} {
+    source [file join [file dirname [info script]] gng_sdram.sdc]
+    set de25_jt_clocks [add_to_collection $de25_jt_clocks \
+        [get_clocks DE25_JT_SDRAM]]
+}
+
 # The common complete-image Menu clock service has its own generated IOPLL
 # hierarchy. Keep the controller, SDRAM launch, and SDRAM capture clocks in
 # one synchronous group, and keep video independent from that group.
@@ -104,6 +116,9 @@ set de25_shell_video_clock [get_clocks -nowarn {
 # Menu's C0 controller and C2 SDRAM clock are likewise related, while its C1
 # video clock is intentionally treated as an independent domain.
 set de25_async_clock_groups {}
+if {[get_collection_size $de25_jt_clocks] > 0} {
+    lappend de25_async_clock_groups $de25_jt_clocks
+}
 if {[get_collection_size $de25_board_ref_clock] > 0} {
     lappend de25_async_clock_groups $de25_board_ref_clock
 }
@@ -252,6 +267,10 @@ foreach de25_clock_pattern {
     {*|peripheral_pll|*outclk*}
 } {
     set de25_clock_group [get_clocks -nowarn $de25_clock_pattern]
+    if {[get_collection_size $de25_jt_clocks] > 0} {
+        set de25_clock_group [remove_from_collection \
+            $de25_clock_group $de25_jt_clocks]
+    }
     if {[get_collection_size $de25_clock_group] > 0} {
         lappend de25_async_clock_groups $de25_clock_group
     }

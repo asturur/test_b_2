@@ -233,7 +233,18 @@ wire game_rst, game_service, game_tilt, rst, rst_n;
 wire clk_pico;
 wire pxl2_cen, pxl_cen;
 wire rst96, rst48, rst24;
+wire pll_locked_raw;
 wire pll_locked;
+// Assert immediately on lock loss, then release reset on the game clock.
+// The shared SDC exempts only the asynchronous clear pins of reset pipes.
+(* ASYNC_REG = "TRUE" *) reg [2:0] pll_lock_reset_pipe = 3'b111;
+always @(posedge clk_sys or negedge pll_locked_raw) begin
+    if (!pll_locked_raw)
+        pll_lock_reset_pipe <= 3'b111;
+    else
+        pll_lock_reset_pipe <= {pll_lock_reset_pipe[1:0], 1'b0};
+end
+assign pll_locked = ~pll_lock_reset_pipe[2];
 wire sys_rst;
 jtframe_rst_sync u_sys_reset(.clk(clk_sys), .rst(RESET), .rst_sync(sys_rst));
 
@@ -252,7 +263,7 @@ de25_game_pll game_clocks (
 `else
     .reset_reset   ( 1'b0 ),
 `endif
-    .locked_export ( pll_locked ),
+    .locked_export ( pll_locked_raw ),
     .outclk0_clk   ( clk48 ),
     .outclk1_clk   ( clk48sh ),
     .outclk2_clk   ( clk24 ),
