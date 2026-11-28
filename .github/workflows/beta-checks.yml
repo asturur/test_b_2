@@ -1,10 +1,7 @@
 name: Check Beta Keys
 
 on:
-  workflow_call:
-  push:
-    branches:
-      - "**"
+  workflow_dispatch:
 
 jobs:
   check-beta-keys:

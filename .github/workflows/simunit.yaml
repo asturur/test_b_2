@@ -2,14 +2,6 @@ name: Unit Simulations
 
 on:
   workflow_dispatch:
-  workflow_call:
-  repository_dispatch:
-    types: rebuild
-  push:
-    branches:
-      - master
-  schedule:
-    - cron: '0 0 * * *' # runs every night
 jobs:
   find_unit_sims:
     runs-on: ubuntu-latest
