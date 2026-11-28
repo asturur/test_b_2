@@ -1,10 +1,7 @@
 name: Check Beta Keys
 
 on:
-  workflow_call:
-  push:
-    branches:
-      - "**"
+  workflow_dispatch:
 
 jobs:
   # Run jobs in the private mirror only for PRs; keep public triggers unchanged.
