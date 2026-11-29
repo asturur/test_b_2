@@ -21,9 +21,19 @@ set_global_assignment -name QIP_FILE files.qip
 source "{{ env "JTFRAME" }}/target/de25/syn/de25_mister_rev_b_pins.tcl"
 source "{{ env "JTFRAME" }}/target/de25/syn/de25_mister_hps_partition.tcl"
 
-# Platform Designer outputs are generated in this project's ip directory.
-set_global_assignment -name QSYS_FILE ip/mister_pll.qsys
-set_global_assignment -name IP_FILE ip/ip/mister_pll/mister_pll_system_pll.ip
+{{- $family := lower (default "jtframe_pll6000" .Macros.JTFRAME_PLL) }}
+{{- if not (regexMatch "^jtframe_pll[0-9]{4}$" $family) }}{{ fail (printf "Invalid DE25 JTFRAME_PLL %s" $family) }}{{ end }}
+{{- if .Macros.JTFRAME_PLL_TUNE }}{{ fail "DE25 has no runtime game PLL reconfiguration" }}{{ end }}
+{{- $profile := trimPrefix "jtframe_" $family }}
+{{- if .Macros.JTFRAME_SDRAM96 }}{{ $profile = printf "%s_96" $profile }}{{ end }}
+{{- if ne .Macros.JTFRAME_180SHIFT "0" }}{{ $profile = printf "%s_180" $profile }}{{ end }}
+{{- $clocks := printf "%s/target/de25/syn/pll" (env "JTFRAME") }}
+{{- $game := printf "%s/%s/clock.qip" $clocks $profile }}
+{{- if not (isFile $game) }}{{ fail (printf "Missing prebuilt DE25 PLL profile %s" $game) }}{{ end }}
+set_global_assignment -name QIP_FILE "{{ $clocks }}/platform/clock.qip"
+set_global_assignment -name QIP_FILE "{{ $game }}"
+
+# Platform Designer still provides the board HPS system.
 set_global_assignment -name QSYS_FILE ip/terasic-ghrd/mister_hps.qsys
 set_global_assignment -name IP_FILE ip/terasic-ghrd/ip/mister_hps/mister_hps_mister_ddram_cdc.ip
 set_global_assignment -name IP_FILE ip/terasic-ghrd/ip/mister_hps/mister_hps_mister_gp_in.ip
@@ -54,8 +64,6 @@ set_global_assignment -name IP_FILE ip/terasic-ghrd/peripheral_subsys/ip/periphe
 set_global_assignment -name IP_FILE ip/terasic-ghrd/ip/mister_hps/mister_hps_clk_100.ip
 set_global_assignment -name IP_FILE ip/terasic-ghrd/ip/mister_hps/mister_hps_mister_h2f_reset_fanout.ip
 set_global_assignment -name IP_FILE ip/terasic-ghrd/ip/mister_hps/mister_hps_mister_vbuf_bridge.ip
-set_global_assignment -name QSYS_FILE ip/de25_game_pll.qsys
-set_global_assignment -name IP_FILE ip/ip/de25_game_pll/de25_game_pll_system_pll.ip
 set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to SI5332_SDA -entity de25_mister_top
 set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to SI5332_SCL -entity de25_mister_top
 set_location_assignment PIN_BV14 -to SI5332_SDA
