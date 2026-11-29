@@ -85,8 +85,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          submodules: 'recursive'
           token: ${{ secrets.PAT || github.token }}
+
+      - name: Initialize submodules
+        run: |
+          git submodule init
+          for sm in $(git config --file .gitmodules --get-regexp path | awk '{print $2}'); do
+            git submodule update --init --recursive -- "$sm" 2>&1 || \
+              echo "::warning::Skipped submodule $sm"
+          done
+        env:
+          GIT_TERMINAL_PROMPT: '0'
 
       - id: compile
         run: |
