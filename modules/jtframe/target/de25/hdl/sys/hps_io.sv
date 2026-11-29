@@ -32,7 +32,8 @@
 //  1 - F12 is passed to core, F12 + (L/R)GUI key bring framework menu
 
 //
-module hps_io #(parameter CONF_STR, CONF_STR_BRAM=0, PS2DIV=0, WIDE=0, VDNUM=1, BLKSZ=2, PS2WE=0, STRLEN=$size(CONF_STR)>>3, F12KEYMOD=0)
+module hps_io #(parameter CONF_STR, CONF_STR_BRAM=0, PS2DIV=0, WIDE=0, VDNUM=1, BLKSZ=2, PS2WE=0, STRLEN=$size(CONF_STR)>>3, F12KEYMOD=0,
+    localparam DW=WIDE ? 15 : 7, AW=WIDE ? 12 : 13, VD=VDNUM-1)
 (
 	input             clk_sys,
 	inout      [45:0] HPS_BUS,
@@ -109,6 +110,7 @@ module hps_io #(parameter CONF_STR, CONF_STR_BRAM=0, PS2DIV=0, WIDE=0, VDNUM=1, 
 	output      [1:0] buttons,
 	output            forced_scandoubler,
 	output            direct_video,
+	output     [15:0] platform_config,
 	input             video_rotated,
 
 	//toggle to force notify of video mode change
@@ -177,9 +179,6 @@ module hps_io #(parameter CONF_STR, CONF_STR_BRAM=0, PS2DIV=0, WIDE=0, VDNUM=1, 
 assign EXT_BUS[31:16] = HPS_BUS[31:16];
 assign EXT_BUS[35:33] = HPS_BUS[35:33];
 
-localparam DW = (WIDE) ? 15 : 7;
-localparam AW = (WIDE) ? 12 : 13;
-localparam VD = VDNUM-1;
 
 wire        io_strobe= HPS_BUS[33];
 wire        io_enable= HPS_BUS[34];
@@ -188,6 +187,11 @@ wire        io_wide  = (WIDE) ? 1'b1 : 1'b0;
 wire [15:0] io_din   = HPS_BUS[31:16];
 reg  [15:0] io_dout;
 
+reg [15:0] fp_dout;
+localparam MAX_W = $clog2((64 > (STRLEN+2)) ? 64 : (STRLEN+2))-1;
+localparam CONF_AW = $clog2(STRLEN+1);
+
+reg [MAX_W:0] byte_cnt;
 assign HPS_BUS[37]   = ioctl_wait;
 assign HPS_BUS[36]   = clk_sys;
 assign HPS_BUS[32]   = io_wide;
@@ -210,6 +214,7 @@ reg        mouse_we;
 wire [8:0] mouse_data_host;
 reg        mouse_rd;
 //cfg[5] - ypbpr handled in sys_top
+assign platform_config = cfg;
 assign direct_video = cfg[10];
 
 reg [3:0] sdn;
@@ -248,10 +253,6 @@ video_calc video_calc
 
 /////////////////////////////////////////////////////////
 
-localparam MAX_W = $clog2((64 > (STRLEN+2)) ? 64 : (STRLEN+2))-1;
-localparam CONF_AW = $clog2(STRLEN+1);
-
-reg [MAX_W:0] byte_cnt;
 wire [CONF_AW-1:0] conf_addr =
 	byte_cnt[CONF_AW-1:0] - {{(CONF_AW-1){1'b0}}, 1'b1};
 
@@ -265,11 +266,11 @@ generate
 	end
 endgenerate
 
-assign     gamma_bus[20:0] = {clk_sys, gamma_en, gamma_wr, gamma_wr_addr, gamma_value};
 reg        gamma_en;
 reg        gamma_wr;
 reg  [9:0] gamma_wr_addr;
 reg  [7:0] gamma_value;
+assign     gamma_bus[20:0] = {clk_sys, gamma_en, gamma_wr, gamma_wr_addr, gamma_value};
 
 reg [31:0] ps2_key_raw = 0;
 wire       pressed  = (ps2_key_raw[15:8] != 8'hf0);
@@ -635,7 +636,6 @@ localparam FIO_FILE_TX_DAT  = 8'h54;
 localparam FIO_FILE_INDEX   = 8'h55;
 localparam FIO_FILE_INFO    = 8'h56;
 
-reg [15:0] fp_dout;
 always@(posedge clk_sys) begin : fio_block
 	reg [15:0] cmd;
 	reg  [2:0] cnt;

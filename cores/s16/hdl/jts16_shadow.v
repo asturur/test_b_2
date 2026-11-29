@@ -22,9 +22,10 @@ module jts16_shadow #(parameter VRAMW=14) (
     output     [ 7:0] ioctl_din
 );
 
-`ifndef MISTER
+localparam SHADOW_ENABLED = `ifdef MISTER 1 `elsif DE25 1 `else 0 `endif;
+generate if (!SHADOW_ENABLED) begin
     assign ioctl_din = 0;
-`else
+end else begin
 
 wire [15:0] vram_dout, char_dout, pal_dout, objram_dout;
 reg  [15:0] dout, dout_latch;
@@ -124,5 +125,5 @@ jtframe_dual_ram16 #(.AW(10)) u_objram(
     .q1         ( objram_dout )
 );
 
-`endif
+end endgenerate
 endmodule

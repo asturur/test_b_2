@@ -16,7 +16,7 @@ CORENAME=$1
 shift
 # next argument can enable debug mode; release mode (--nodbg) is the default
 NODBG=--nodbg
-if [ $1 = --debug ]; then
+if [ "${1:-}" = --debug ]; then
     NODBG=
     shift
 fi
@@ -26,9 +26,16 @@ if [ -z "$BETAKEY" ]; then
     echo "WARNING: remote compilation with no beta key. Assigning random one"
 fi
 
+# Each invocation must use the same beta key for source generation and MRA
+# packaging, even when another core builds in this container concurrently.
 export JTUTIL=/jtutil
-mkdir $JTUTIL
-printf "%08x" 0x$BETAKEY | xxd -r -p > $JTUTIL/beta.bin
+if [[ " $* " == *" de25 "* ]]; then
+    JTUTIL=$(mktemp -d)
+    trap 'rm -rf -- "$JTUTIL"' EXIT
+else
+    mkdir -p "$JTUTIL"
+fi
+printf "%08x" 0x$BETAKEY | xxd -r -p > "$JTUTIL/beta.bin"
 ls -l $JTUTIL/beta.bin
 
 
@@ -37,6 +44,10 @@ if [ -e $CORES/$CORENAME/cfg/macros.def ]; then
     for TARGET in $*; do
         if jtframe cfgstr $CORENAME --target=$TARGET --output bash | grep -q '^export JTFRAME_SKIP='; then
             echo "Skipping $CORENAME for $TARGET because of JTFRAME_SKIP"
+            continue
+        fi
+        if [ "$TARGET" = de25 ]; then
+            "$JTFRAME/devops/xjtcore-de25.sh" "$CORENAME" "${NODBG:---debug}"
             continue
         fi
         if [ $TARGET != pocket ]; then SKIPPOCKET=--skipPocket; else unset SKIPPOCKET; fi

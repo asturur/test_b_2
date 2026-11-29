@@ -154,6 +154,8 @@ localparam [22:0] ZERO_OFFSET  = 23'h0,
 // object trhoughput
 `ifdef MISTER
 localparam OBJ_LATCH=0;
+`elsif DE25
+localparam OBJ_LATCH=0;
 `else
 // MiST/SiDi struggle with timing with the low latency setting
 // So it is disabled. Nonetheless,

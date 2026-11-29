@@ -39,7 +39,7 @@ NOCREDITS
 JTFRAME_OSD_NOCREDITS
 -ROMCACHE
 
-[mister]
+[mister|de25]
 CORE_OSD=OD,Turbo,Off,On;
 
 JTFRAME_ARX=1280
@@ -52,7 +52,7 @@ JTFRAME_180SHIFT
 JTFRAME_LOGO_NOHEX
 KABUKI_LATCH
 
-[mister|sidi128|pocket]
+[mister|sidi128|pocket|de25]
 # 192 KiB shared CPU/video RAM in the larger FPGAs
 CPS_VRAM
 

@@ -14,9 +14,11 @@ module jtframe_de25 #(parameter
     input           clk_rom,
     input           clk_pico,
     input           pll_locked,
+    input           ph24,
     // interface with microcontroller
     output [63:0]   status,
     inout  [45:0]   HPS_BUS,
+    output [15:0]   platform_config,
     output [ 1:0]   buttons,
     // LED
     // Extension port (fake USB3)
@@ -234,9 +236,49 @@ module jtframe_de25 #(parameter
     input     [ 7:0]  st_dout
 );
 
+`ifdef JTFRAME_REGRESSION
+    `ifndef MISTER_DEBUG_NOHDMI
+localparam REGRESSION_BUILD=1;
+    `else
+localparam REGRESSION_BUILD=0;
+    `endif
+`else
+localparam REGRESSION_BUILD=0;
+`endif
+
+`ifdef JTFRAME_CRT480I
+localparam CAPTURE_BUILD=0;
+`elsif JTFRAME_INTERLACED
+localparam CAPTURE_BUILD=0;
+`else
+localparam CAPTURE_BUILD=REGRESSION_BUILD;
+`endif
+
+
 wire [21:0] gamma_bus;
 wire [31:0] timestamp;
 wire [ 7:0] ioctl_index;
+wire [35:0] hps_ext_bus;
+wire [31:0] hps_dipsw;
+wire [20:0] cab_inputs;
+wire [31:0] cab_dipsw;
+wire [14:0] cab_frame_index;
+wire [ 2:0] cab_state;
+wire cab_active, cab_hold_reset, cab_dipsw_valid, cab_frame_start;
+wire ext_response_enable;
+wire [15:0] ext_response_word;
+wire io_strobe, io_enable;
+wire [15:0] host_word;
+wire uio_start, uio_finish, uio_active, uio_bad_word;
+wire [15:0] uio_command;
+wire [ 6:0] uio_words;
+wire [ 6:0] uio_bad_index;
+wire [95:0] uio_payload;
+wire [127:0] uio_cab_caps, uio_cap_caps;
+wire [255:0] uio_snapshot;
+wire [127:0] uio_cap_result;
+wire uio_snapshot_valid, uio_rst;
+wire [127:0] hps_status_full;
 
 wire [3*COLORW-1:0] base_rgb;
 wire        base_lhbl, base_lvbl, base_hs, base_vs;
@@ -433,7 +475,7 @@ assign status_menumask[15:9] = 0,
        status_menumask[0]    = direct_video;
 
 always @(posedge clk_sys) begin
-    framebuf_flip <= status[39:38]==2;
+    framebuf_flip <= status[40:39]==2;
 end
 
 // this places the pxl1_cen in the pixel centre
@@ -472,7 +514,7 @@ jtframe_de25_dwnld u_dwnld(
 `endif
     .game_vol       ( game_vol       ),
     .status         ( status         ),
-    .dipsw          ( dipsw          ),
+    .dipsw          ( hps_dipsw      ),
     .cheat          ( cheat          ),
 
     // DDR
@@ -538,28 +580,158 @@ assign joystick2 = joyusb_2;
 
 `ifdef JTFRAME_CRT480I
 wire [127:0] status_full;   // CRT filter: 65:64; height: 69:67; bit 66 is free
-assign status = status_full[63:0];
+assign status_full = hps_status_full;
 `endif
 
-// No core-specific HPS command extension in this persona.
-wire [35:0] ext_bus;
-assign ext_bus[32] = 1'b0;
-assign ext_bus[15:0] = 16'd0;
+assign status = {hps_status_full[63:1],hps_status_full[0] | cab_hold_reset | cab_inputs[12]};
+assign dipsw = cab_dipsw_valid ? cab_dipsw : hps_dipsw;
+
+assign io_strobe = hps_ext_bus[33];
+assign io_enable = hps_ext_bus[34] && !hps_ext_bus[35];
+assign host_word = hps_ext_bus[31:16];
+assign uio_rst = rst;
+assign hps_ext_bus[32] = ext_response_enable;
+assign hps_ext_bus[15:0] = ext_response_enable ? ext_response_word : 16'hzzzz;
+
+generate if(REGRESSION_BUILD) begin: g_regression
+jtframe_mister_uio #(.CAPTURE_SUPPORT(CAPTURE_BUILD)) u_uio_transport(
+    .rst       ( uio_rst      ),
+    .clk       ( clk_rom      ),
+    .io_enable ( io_enable    ),
+    .io_strobe ( io_strobe    ),
+    .host_word ( host_word    ),
+    .cab_caps  ( uio_cab_caps ),
+    .cap_caps  ( uio_cap_caps ),
+    .cap_result( uio_cap_result ),
+    .cab_snapshot ( uio_snapshot ),
+    .cab_snapshot_valid ( uio_snapshot_valid ),
+    .response_enable ( ext_response_enable ),
+    .response_word ( ext_response_word ),
+    .start     ( uio_start    ),
+    .finish    ( uio_finish   ),
+    .active    ( uio_active   ),
+    .command   ( uio_command  ),
+    .words     ( uio_words    ),
+    .payload   ( uio_payload  ),
+    .bad_word  ( uio_bad_word  ),
+    .bad_index ( uio_bad_index )
+);
+jtframe_mister_cab u_cab_bridge(
+    .rst             ( rst             ),
+    .clk_rom         ( clk_rom         ),
+    .clk_sys         ( clk_sys         ),
+    .lvbl            ( LVBL            ),
+    .io_strobe       ( io_strobe       ),
+    .io_enable       ( io_enable       ),
+    .host_word       ( host_word       ),
+    .uio_start       ( uio_start       ),
+    .uio_finish      ( uio_finish      ),
+    .uio_active      ( uio_active      ),
+    .uio_command     ( uio_command     ),
+    .uio_words       ( uio_words       ),
+    .uio_payload     ( uio_payload     ),
+    .uio_bad_word    ( uio_bad_word    ),
+    .uio_bad_index   ( uio_bad_index   ),
+    .uio_caps        ( uio_cab_caps        ),
+    .uio_snapshot    ( uio_snapshot        ),
+    .uio_snapshot_valid ( uio_snapshot_valid ),
+    .cab_active      ( cab_active      ),
+    .cab_hold_reset  ( cab_hold_reset  ),
+    .cab_inputs      ( cab_inputs      ),
+    .cab_dipsw_valid ( cab_dipsw_valid ),
+    .cab_dipsw       ( cab_dipsw       ),
+    .cab_frame       (                 ),
+    .cab_frame_start ( cab_frame_start ),
+    .cab_frame_index ( cab_frame_index ),
+    .cab_state       ( cab_state       ),
+    .cab_error       (                 )
+);
+end else begin: g_no_regression
+    assign ext_response_enable=1'b0;
+    assign ext_response_word=16'd0;
+    assign cab_active=1'b0;
+    assign cab_hold_reset=1'b0;
+    assign cab_inputs=21'd0;
+    assign cab_dipsw_valid=1'b0;
+    assign cab_dipsw=32'd0;
+    assign cab_frame_start=1'b0;
+    assign cab_frame_index=15'd0;
+    assign cab_state=3'd0;
+end endgenerate
+
+// Regression capture: one clk_sys block (clk_sys = clk_rom = DDRAM_CLK)
+// stores native frames in the core DDR region, where the HPS copies them.
+wire        cap_ddr_sel, cap_ddr_lock, cap_ddr_we, cap_ddr_busy;
+wire [ 7:0] cap_ddr_burstcnt, cap_ddr_be;
+wire [28:0] cap_ddr_addr;
+wire [63:0] cap_ddr_din;
+
+generate if(CAPTURE_BUILD) begin: g_capture
+    reg cap_video_ok;
+
+    // native, untransformed video (no scan line effects, forced scan
+    // doubler, gamma table or rotation) and no DDR ROM download
+    always @(posedge clk_rom) begin
+        if(rst) cap_video_ok <= 1'b0;
+        else cap_video_ok <= status[5:3]==0 && !force_scan2x && !gamma_bus[19] &&
+                             !rotate[0] && !framebuf_flip && !ioctl_rom;
+    end
+
+    jtframe_mister_capture u_capture(
+        .rst              ( rst                     ),
+        .clk              ( clk_sys                 ),
+        .uio_finish       ( uio_finish              ),
+        .uio_command      ( uio_command             ),
+        .uio_words        ( uio_words               ),
+        .uio_payload      ( uio_payload[14:0]       ),
+        .uio_bad_word     ( uio_bad_word            ),
+        .uio_caps         ( uio_cap_caps            ),
+        .uio_result       ( uio_cap_result          ),
+        .lvbl             ( LVBL                    ),
+        .cab_frame_start  ( cab_frame_start         ),
+        .cab_frame_index  ( cab_frame_index         ),
+        .cab_state        ( cab_state               ),
+        .pxl_cen          ( scan2x_cen              ),
+        .red              ( scan2x_r                ),
+        .green            ( scan2x_g                ),
+        .blue             ( scan2x_b                ),
+        .de               ( raw_de                  ),
+        .video_ok         ( cap_video_ok            ),
+        .ddr_sel          ( cap_ddr_sel             ),
+        .ddr_lock         ( cap_ddr_lock            ),
+        .ddr_busy         ( cap_ddr_busy            ),
+        .ddr_burstcnt     ( cap_ddr_burstcnt        ),
+        .ddr_addr         ( cap_ddr_addr            ),
+        .ddr_we           ( cap_ddr_we              ),
+        .ddr_be           ( cap_ddr_be              ),
+        .ddr_din          ( cap_ddr_din             )
+    );
+end else begin: g_no_capture
+    assign uio_cap_caps     = 128'd0;
+    assign uio_cap_result   = 128'd0;
+    assign cap_ddr_sel      = 1'b0;
+    assign cap_ddr_lock     = 1'b0;
+    assign cap_ddr_we       = 1'b0;
+    assign cap_ddr_burstcnt = 8'd0;
+    assign cap_ddr_be       = 8'd0;
+    assign cap_ddr_addr     = 29'd0;
+    assign cap_ddr_din      = 64'd0;
+end endgenerate
 
 hps_io #(
     .CONF_STR(""),.CONF_STR_BRAM(1),.STRLEN(1024),
     .PS2DIV(32),.WIDE(`JTFRAME_MR_FASTIO),.BLKSZ(1)
 ) u_hps_io
 (
-    .EXT_BUS         ( ext_bus        ),
     .clk_sys         ( clk_rom        ),
     .HPS_BUS         ( HPS_BUS        ),
+    .EXT_BUS         ( hps_ext_bus    ),
 
     .buttons         ( buttons        ),
 `ifdef JTFRAME_CRT480I
-    .status          ( status_full    ),
+    .status          ( hps_status_full),
 `else
-    .status          ( status         ),
+    .status          ( hps_status_full),
 `endif
     .status_menumask ( status_menumask),
     .gamma_bus       ( gamma_bus      ),
@@ -591,6 +763,7 @@ hps_io #(
     .img_readonly    ( img_readonly   ), // output
     .img_size        ( img_size       ), // output
     `endif
+    .platform_config ( platform_config ),
     .joystick_0      ( joyusb_1       ),
     .joystick_1      ( joyusb_2       ),
     .joystick_2      ( joystick3      ),
@@ -837,13 +1010,13 @@ jtframe_board #(
     .VIDEO_WIDTH           ( VIDEO_WIDTH          ),
     .VIDEO_HEIGHT          ( VIDEO_HEIGHT         ),
     .SDRAMW                ( SDRAMW               ),
-    .MISTER                ( 0                    )
+    .MISTER                ( 0                    ) // DE25 has dedicated SDRAM DQM pins
 ) u_board(
     .rst            ( rst             ),
     .rst_n          ( rst_n           ),
     .capture_pause  ( 1'b0            ),
-    .cab_active     ( 1'b0            ),
-    .cab_inputs     ( 21'b0           ),
+    .cab_active     ( cab_active      ),
+    .cab_inputs     ( cab_inputs      ),
     .cab_dump_pause ( 1'b0            ),
     .game_rst       ( game_rst        ),
     .game_rst_n     ( game_rst_n      ),
@@ -851,6 +1024,7 @@ jtframe_board #(
     .sdram_init     (                 ),
 
     .pll_locked     ( pll_locked      ),
+    .ph24           ( ph24            ),
 
     .ioctl_cart     ( ioctl_cart      ),
     .ioctl_ram      ( ioctl_ram       ),
@@ -1219,6 +1393,23 @@ wire rot_clk;
 `endif
 `endif
 
+// The capture writer takes the video DDR client while it has data to write.
+// Capture requires rotation off, so screen_rotate is idle meanwhile. Cores
+// with other continuous video DDR use have no regression (see macros.go).
+wire        vid_busy, vid_rd, vid_we;
+wire [ 7:0] vid_burstcnt, vid_be;
+wire [28:0] vid_addr;
+wire [63:0] vid_din;
+
+assign vid_burstcnt = cap_ddr_sel ? cap_ddr_burstcnt : rot_burstcnt;
+assign vid_addr     = cap_ddr_sel ? cap_ddr_addr     : rot_addr;
+assign vid_rd       = cap_ddr_sel ? 1'b0             : rot_rd;
+assign vid_we       = cap_ddr_sel ? cap_ddr_we       : rot_we;
+assign vid_be       = cap_ddr_sel ? cap_ddr_be       : rot_be;
+assign vid_din      = cap_ddr_sel ? cap_ddr_din      : rot_din;
+assign rot_busy     = vid_busy |  cap_ddr_sel;
+assign cap_ddr_busy = vid_busy | ~cap_ddr_sel;
+
 jtframe_mr_ddrmux u_ddrmux(
         .rst            ( rst             ),
         .clk            ( clk_rom         ),
@@ -1230,13 +1421,14 @@ jtframe_mr_ddrmux u_ddrmux(
         .ddrld_busy     ( ddrld_busy      ),
         // Video DDR client
         .rot_clk        ( rot_clk         ),
-        .rot_burstcnt   ( rot_burstcnt    ),
-        .rot_addr       ( rot_addr        ),
-        .rot_rd         ( rot_rd          ),
-        .rot_we         ( rot_we          ),
-        .rot_be         ( rot_be          ),
-        .rot_din        ( rot_din         ),
-        .rot_busy       ( rot_busy        ),
+        .rot_burstcnt   ( vid_burstcnt    ),
+        .rot_addr       ( vid_addr        ),
+        .rot_rd         ( vid_rd          ),
+        .rot_we         ( vid_we          ),
+        .rot_lock       ( cap_ddr_lock    ),
+        .rot_be         ( vid_be          ),
+        .rot_din        ( vid_din         ),
+        .rot_busy       ( vid_busy        ),
         // DDR Signals
         .ddr_clk        ( DDRAM_CLK       ),
         .ddr_busy       ( DDRAM_BUSY      ),

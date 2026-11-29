@@ -33,7 +33,7 @@ func Render(core, target string) (string, error) {
 }
 
 func (cfg Config)prepare_macros() (copy map[string]string) {
-    macros.MakeMacros(cfg.Core,cfg.Target,cfg.Add...)
+    macros.ResolveOverrides(cfg.Core,cfg.Target,cfg.Add,cfg.Discard)
     macros.Remove(cfg.Discard...)
     Must(macros.CheckMacros())
     return macros.CopyToMap()

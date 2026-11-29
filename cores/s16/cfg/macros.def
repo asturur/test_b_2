@@ -65,7 +65,7 @@ JTFRAME_IOCTL_RD=16384
 # OSD options
 JTFRAME_OSD_TEST
 
-[mister]
+[mister|de25]
 #Do not enable JTFRAME_CHEAT unless a proper cheat.hex file exists
 #or it will break the core
 #JTFRAME_CHEAT

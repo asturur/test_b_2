@@ -2221,10 +2221,10 @@ BEGIN
 						o_altx<=o_alt;
 					END IF;
 					o_adturn<='0';
-					o_pshift<=o_off(0) -1;
+					o_pshift<=(o_off(0) + 15) MOD 16;
 					IF o_primv(0)='1' THEN
 						-- First memcopy of a horizontal line, carriage return !
-						o_ihsizem<=o_ihsize + o_off(0) - 2;
+						o_ihsizem<=(o_ihsize + o_off(0) - 2) MOD 4096;
 						o_hacc     <=o_hacc_ini;
 						o_hacc_next<=o_hacc_ini + 2*o_ihsize;
 						o_hacpt    <=x"000";
@@ -2248,7 +2248,7 @@ BEGIN
 					IF shift_onext(o_acpt,o_format) THEN
 						o_ad<=(o_ad+1) MOD (2*BLEN);
 					END IF;
-					o_pshift<=o_pshift-1;
+					o_pshift<=(o_pshift + 15) MOD 16;
 					IF o_pshift=0 THEN
 						o_copy<=sCOPY;
 					END IF;

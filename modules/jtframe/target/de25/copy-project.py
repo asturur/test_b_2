@@ -7,6 +7,7 @@ from shutil import copy2, copytree
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("core", help="core name, e.g. gng")
+parser.add_argument("--output", type=Path, help="standalone project directory")
 args = parser.parse_args()
 
 target = Path(__file__).resolve().parent
@@ -25,7 +26,7 @@ match = re.search(r'^set_global_assignment -name SEARCH_PATH "(.+)/modules/jtfra
 if not match:
     parser.exit(1, f"Regenerate {qsf.name} with jtcore {args.core} -t de25\n")
 build_root = Path(match[1])
-dest = root / "release" / (qpf.stem + "-de25")
+dest = args.output or root / "release" / (qpf.stem + "-de25")
 dest.mkdir(parents=True, exist_ok=True)
 
 # Keep the board layout and the generated game wrapper next to the QPF.
@@ -36,6 +37,8 @@ layout = [
     (root, Path("src")),
 ]
 assignments = []
+source_folders = set()
+include_sources = []
 for line in qip.read_text().splitlines():
     command, name_flag, file_type, filename = line.split(maxsplit=3)
     source = root / Path(filename).relative_to(build_root)
@@ -46,10 +49,44 @@ for line in qip.read_text().splitlines():
     output = dest / relative
     output.parent.mkdir(parents=True, exist_ok=True)
     copy2(source, output)
+    if file_type in ("VERILOG_FILE", "SYSTEMVERILOG_FILE", "VHDL_FILE"):
+        source_folders.add((source.parent, output.parent))
+        include_sources.append((source, output))
     assignments.append(f"{command} {name_flag} {file_type} [file join $::quartus(qip_path) {{{relative}}}]")
 
-copytree(target / "hdl/sys", dest / "sys", dirs_exist_ok=True)
-copytree(target / "syn/ip", dest / "ip", dirs_exist_ok=True)
+# Quartus resolves local HDL includes beside the including file, including
+# files owned by another core or a submodule in the generated source list.
+for folder, output in source_folders:
+    for pattern in ("*.vh", "*.svh", "*.inc", "*.vhdinc"):
+        for header in folder.glob(pattern):
+            copy2(header, output / header.name)
+# Some Verilog sources include .v or .sv files, occasionally via a relative
+# path. Preserve that layout and follow includes in the included files too.
+include_directive = re.compile(r'^\s*`include\s+"([^"]+)"', re.MULTILINE)
+seen = set()
+while include_sources:
+    source, output = include_sources.pop()
+    if (source, output) in seen:
+        continue
+    seen.add((source, output))
+    for name in include_directive.findall(source.read_text(encoding="latin-1")):
+        header = (source.parent / name).resolve()
+        if not header.is_file():
+            continue  # Generated files and the global include search path follow below.
+        header_output = (output.parent / name).resolve()
+        if not header_output.is_relative_to(dest.resolve()):
+            raise ValueError(f"Include {name} in {source} would escape the export")
+        header_output.parent.mkdir(parents=True, exist_ok=True)
+        copy2(header, header_output)
+        include_sources.append((header, header_output))
+(dest / "ip").mkdir(exist_ok=True)
+copy2(target / "syn/ip/create_mister_hps.tcl", dest / "ip")
+clock_root = build_root / "modules/jtframe/target/de25/syn/pll"
+for folder in re.findall(r'^set_global_assignment -name QIP_FILE "([^"]+)/clock.qip"$',
+                         settings, re.MULTILINE):
+    profile = Path(folder).relative_to(clock_root)
+    copytree(target / "syn/pll" / profile, dest / "constraints/pll" / profile,
+             dirs_exist_ok=True)
 (dest / "constraints").mkdir(exist_ok=True)
 for script in (target / "syn").glob("*.tcl"):
     copy2(script, dest / "constraints")
@@ -61,7 +98,7 @@ for header in (project.parent / "hdl").glob("*.vh"):
     output = dest / "src" / "cores" / args.core / "hdl" / header.name
     output.parent.mkdir(parents=True, exist_ok=True)
     copy2(header, output)
-for pattern in ("*.hex", "*.bin", "*.inc", "*.vh"):
+for pattern in ("*.hex", "*.bin", "*.mem", "*.inc", "*.vh", "*.svh", "*.uc"):
     for asset in project.glob(pattern):
         if asset.is_file():
             copy2(asset, dest / asset.name)
