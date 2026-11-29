@@ -30,8 +30,8 @@ module de25_mister_audio_v2 (
     logic signed_sync = 1'b1;
     logic signed_stable = 1'b1;
 
-    (* ASYNC_REG = "TRUE" *) logic [4:0] att_meta = 0, att_sync = 0;
-    (* ASYNC_REG = "TRUE" *) logic [1:0] rate_sync = 0;
+    (* altera_attribute = "-name SYNCHRONIZER_IDENTIFICATION \"FORCED IF ASYNCHRONOUS\"" *) logic [4:0] att_meta = 0, att_sync = 0;
+    (* altera_attribute = "-name SYNCHRONIZER_IDENTIFICATION \"FORCED IF ASYNCHRONOUS\"" *) logic [1:0] rate_sync = 0;
     logic fast_frame = 0;
     logic [2:0] clock_divider = '0;
     logic [7:0] bit_count = 8'd1;

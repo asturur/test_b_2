@@ -95,7 +95,7 @@ module adv7513_init #(
     assign scl = scl_low ? 1'b0 : 1'bz;
     assign sda = sda_low ? 1'b0 : 1'bz;
 
-    (* ASYNC_REG = "TRUE" *) logic [1:0] rate_sync = 0;
+    (* altera_attribute = "-name SYNCHRONIZER_IDENTIFICATION \"FORCED IF ASYNCHRONOUS\"" *) logic [1:0] rate_sync = 0;
     logic programmed_96k;
     always_ff @(posedge clk) rate_sync <= {rate_sync[0],rate_96k};
 

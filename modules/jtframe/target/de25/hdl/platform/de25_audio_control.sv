@@ -52,10 +52,10 @@ module de25_audio_control (
             end
         end
     end
-    (* ASYNC_REG = "TRUE" *) reg [169:0] meta = DEFAULTS, sync = DEFAULTS;
+    (* altera_attribute = "-name SYNCHRONIZER_IDENTIFICATION \"FORCED IF ASYNCHRONOUS\"" *) reg [169:0] meta = DEFAULTS, sync = DEFAULTS;
     reg [169:0] active = DEFAULTS;
     reg filter_reset = 1;
-    (* ASYNC_REG = "TRUE" *) reg [1:0] fast_sync = 0;
+    (* altera_attribute = "-name SYNCHRONIZER_IDENTIFICATION \"FORCED IF ASYNCHRONOUS\"" *) reg [1:0] fast_sync = 0;
     always @(posedge audio_clk) begin
         meta <= committed;
         sync <= meta;

@@ -33,7 +33,15 @@ module de25_hps_warm_reset_handshake (
     // is important: f2h_pending_rst_ack_n means that all HPS soft logic is
     // already in reset, not merely that the request was observed. Synchronize
     // deassertion before releasing reset and acknowledgement.
-    (* ASYNC_REG = "TRUE" *) logic [2:0] request_n_sync = 3'b111;
+    // Agilex powers up these asynchronous-clear flops low. Hold the soft
+    // blocks in reset until three clock edges have sampled the idle request.
+    (* altera_attribute = "-name SYNCHRONIZER_IDENTIFICATION FORCED" *)
+    logic [2:0] request_n_sync = 3'b000;
+    // Mask the acknowledgement until both pipelines reflect the HPS pins.
+    // The request synchronizer releases on edge three and the acknowledgement
+    // delay observes that release on edge four.
+    logic [3:0] startup = 0;
+    always_ff @(posedge clk) startup <= {startup[2:0], 1'b1};
     logic [2:0] acknowledge_delay = 3'b111;
 
     always_ff @(posedge clk or negedge reset_req_n) begin
@@ -50,7 +58,7 @@ module de25_hps_warm_reset_handshake (
             acknowledge_delay <= 3'b111;
     end
 
-    assign reset_ack_n = |acknowledge_delay;
+    assign reset_ack_n = !startup[3] || (|acknowledge_delay);
     assign reset_pending = ~request_n_sync[2] | ~reset_ack_n;
 `endif
 `ifdef DE25_HPS_RESET_V1_ACTIVE

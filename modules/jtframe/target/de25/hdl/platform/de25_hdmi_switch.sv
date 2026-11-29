@@ -9,8 +9,8 @@ module de25_hdmi_switch (
     output wire [26:0] tx_video
 );
     reg [1:0] request = 2'b01;
-    (* ASYNC_REG = "TRUE" *) reg [1:0] native_gate = 0, scaled_gate = 0;
-    (* ASYNC_REG = "TRUE" *) reg [1:0] ack_meta = 0, ack = 0;
+    (* altera_attribute = "-name SYNCHRONIZER_IDENTIFICATION \"FORCED IF ASYNCHRONOUS\"" *) reg [1:0] native_gate = 0, scaled_gate = 0;
+    (* altera_attribute = "-name SYNCHRONIZER_IDENTIFICATION \"FORCED IF ASYNCHRONOUS\"" *) reg [1:0] ack_meta = 0, ack = 0;
     always @(negedge native_clk) native_gate <= {native_gate[0], request[1]};
     always @(negedge scaled_clk) scaled_gate <= {scaled_gate[0], request[0]};
     always @(posedge control_clk) begin

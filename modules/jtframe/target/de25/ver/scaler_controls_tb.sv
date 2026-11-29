@@ -18,6 +18,14 @@ module scaler_controls_tb;
         .width(w),.height(h),.linux_fb(fb),.linux_filter(filter),.fb_format(format),
         .fb_base(base),.fb_width(fw),.fb_height(fh),.fb_stride(stride),
         .mask_wr(mask_wr),.mask_data(mask_data),.scaler_filter(scaler_filter),.coef_addr(coef_addr),.coef_data(coef_data),.coef_wr(coef_wr));
+    reg [4:0] col = 0, row = 0;
+    always @(posedge clk) begin
+        col <= col + 1'b1;
+        if (col == 31) row <= row + 1'b1;
+    end
+    wire [23:0] masked;
+    shadowmask mask(.clk(clk),.clk_sys(clk),.cmd_wr(mask_wr),.cmd_in(mask_data),.enable(!fb),
+        .din(24'ha05028),.hs_in(col==0),.vs_in(row==0),.de_in(col>3),.brd_in(col<6),.dout(masked));
     task word(input [15:0] value);
         @(negedge clk); uio=1; strobe=1; din=value;
         @(negedge clk); strobe=0;
@@ -46,6 +54,12 @@ module scaler_controls_tb;
         if (!mask_wr || mask_data!='h6abc) $fatal(1,"shadowmask command");
         finish_command();
         word('h2f); word(0); finish_command(); window(0,639,60,419);
+        word('h3e); word('h0008); word('h2000); word('h4000); word('h6400); finish_command();
+        repeat(2048) @(negedge clk);
+        if (masked !== 24'ha00000) $fatal(1,"scaled shadowmask %h",masked);
+        word('h2f); word('h8004); finish_command();
+        repeat(16) @(negedge clk);
+        if (masked !== 24'ha05028) $fatal(1,"host framebuffer shadowmask bypass");
         $display("PASS 5:4 and 16:9 windows, host framebuffer, scaler filter, coefficients");
         $finish;
     end

@@ -110,5 +110,6 @@ settings = settings.replace(f'"{build_root}/cores/{args.core}/hdl"', f'"src/core
 (dest / "files.qip").write_text("\n".join(assignments) + "\n")
 (dest / qsf.name).write_text(settings)
 copy2(qpf, dest)
+copytree(target / "scripts", dest / "scripts", dirs_exist_ok=True)
 copy2(target / "THIRD_PARTY_NOTICES.md", dest)
 print(dest / qpf.name)
