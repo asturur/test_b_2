@@ -728,7 +728,11 @@ func make_mra(machine *MachineXML, cfg Mame2MRA, args Args) (*XMLNode, string, i
 	e = MakeMRAChecker(root, machine).Check()
 	if e != nil { return nil, "", 0, e }
 	// Beta
-	if betas.IsBetaFor(corename, "mister") {
+	betaTarget := "mister"
+	if args.Target == "de25" {
+		betaTarget = args.Target
+	}
+	if betas.IsBetaFor(corename, betaTarget) {
 		add_beta_keyload(root)
 	}
 	if !cfg.Cheat.Disable {

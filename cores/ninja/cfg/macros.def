@@ -13,7 +13,7 @@ MCU_START          =0x210000
 JTFRAME_PROM_START =0x210000
 PROM_START =0x228000
 
-[mister]
+[mister|de25]
 # The second analogue stick
 # can be used in MiSTer to control
 # the player orientation. This

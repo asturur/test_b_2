@@ -51,6 +51,7 @@ module emu
 
     //Must be passed to hps_io module
     inout  [45:0] HPS_BUS,
+    output [15:0] PLATFORM_CONFIG,
 
     //Base video clock. Usually equals to CLK_SYS.
     output        CLK_VIDEO,
@@ -233,6 +234,9 @@ wire game_rst, game_service, game_tilt, rst, rst_n;
 wire clk_pico;
 wire pxl2_cen, pxl_cen;
 wire rst96, rst48, rst24;
+reg ph24=0;
+always @(posedge clk24) ph24 <= ~ph24;
+
 wire pll_locked_raw;
 wire pll_locked;
 // Assert immediately on lock loss, then release reset on the game clock.
@@ -397,10 +401,12 @@ u_frame(
     .clk_sys        ( clk_sys        ),
     .clk_rom        ( clk_rom        ),
     .clk_pico       ( clk_pico       ),
+    .ph24           ( ph24           ),
     .pll_locked     ( pll_locked     ),
     // interface with microcontroller
     .status         ( status         ),
     .HPS_BUS        ( HPS_BUS        ),
+    .platform_config( PLATFORM_CONFIG ),
     .buttons        ( buttons        ),
     // Extension port (fake USB3)
     .USER_OUT       ( USER_OUT       ),

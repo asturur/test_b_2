@@ -8,6 +8,7 @@ module adv7513_init #(
     input  logic clk,
     input  logic reset_n,
     input  logic interrupt_n,
+    input  logic rate_96k,
     inout  wire  scl,
     inout  wire  sda,
     output logic done,
@@ -94,6 +95,10 @@ module adv7513_init #(
     assign scl = scl_low ? 1'b0 : 1'bz;
     assign sda = sda_low ? 1'b0 : 1'bz;
 
+    (* ASYNC_REG = "TRUE" *) logic [1:0] rate_sync = 0;
+    logic programmed_96k;
+    always_ff @(posedge clk) rate_sync <= {rate_sync[0],rate_96k};
+
     function automatic logic [15:0] register_word(input logic [5:0] index);
         begin
             case (index)
@@ -101,7 +106,7 @@ module adv7513_init #(
                  // Terasic's Rev-A v1.0.0 resource package.
                  0: register_word = 16'h9803;
                  1: register_word = 16'h0100;
-                 2: register_word = 16'h0218;
+                 2: register_word = programmed_96k ? 16'h0230 : 16'h0218;
                  3: register_word = 16'h0300;
                  // Match MiSTer's production ADV7513 stereo-I2S setup. The
                  // Terasic reference values enabled four I2S inputs, declared
@@ -110,7 +115,7 @@ module adv7513_init #(
                  5: register_word = 16'h0c04;
                  6: register_word = 16'h0d10;
                  7: register_word = 16'h1402;
-                 8: register_word = 16'h1520;
+                 8: register_word = programmed_96k ? 16'h15a0 : 16'h1520;
                  9: register_word = 16'h1630;
                 10: register_word = 16'h1846;
                 11: register_word = 16'h4080;
@@ -143,6 +148,7 @@ module adv7513_init #(
 
     always_ff @(posedge clk or negedge reset_n) begin
         if (!reset_n) begin
+            programmed_96k <= 0;
             divider       <= '0;
             register_index <= '0;
             byte_index    <= '0;
@@ -460,7 +466,8 @@ module adv7513_init #(
             end
 
             // A hot-plug interrupt restarts the transmitter configuration.
-            if (done && !interrupt_n) begin
+            if (done && (!interrupt_n || rate_sync[1] != programmed_96k)) begin
+                programmed_96k <= rate_sync[1];
                 register_index <= '0;
                 ack_error      <= 1'b0;
                 done           <= 1'b0;

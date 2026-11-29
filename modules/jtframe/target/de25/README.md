@@ -20,7 +20,46 @@ The board sources come from MiSTer-DE25-Nano revision `4b2aef2cd3656099155e87fe2
 
 ## Game clocks
 
-Set `JTFRAME_PLL` in the core's `cfg/macros.def` as usual. GNG uses the default 48 MHz game clock derived from the board's fixed 50 MHz reference. Pac-Land already sets `JTFRAME_PLL=jtframe_pll6144`. Running `jtcore paclan -t de25` selects a 49.152 MHz external game reference (8 × 6.144 MHz). The generated QSF passes this rate to the startup RTL, the game IOPLL recipe and the timing constraints. The IOPLL supplies the game clock, half and double that rate, and a separate phase-shifted SDRAM clock. `JTFRAME_SDRAM96` doubles the SDRAM clock.
+The QSF resolves the effective JTFRAME clock macros into one game QIP and the
+fixed platform QIP in `syn/pll/`. Each QIP owns its synthesis wrappers, IOPLL
+primitive, generated constraint and parameter files. Standalone exports relocate
+both complete profiles under `constraints/pll/`. An unavailable combination or
+`JTFRAME_PLL_TUNE` stops project generation. Ordinary builds generate the HPS
+system only.
+
+| Family | MiSTer generated base (MHz) | MiSTer shifted base / doubled (ps) | DE25 base (MHz) | DE25 normal shift (ps) |
+|---|---:|---:|---:|---:|
+| pll5369 | 42.954545 | 0 / 5000 | 42.954544 | 5502 |
+| pll6000 (default) | 48 | 5555 / −5034 | 48 | 5512 |
+| pll6125 | — | — | 49 | 5501 |
+| pll6144 | 49.147727 | 5549 / −4971 | 49.152 | 5496 |
+| pll6293 | 50.347222 | 4965 / −5068 | 50.349600 | 5497 |
+| pll6671 | 53.365384 | 5495 / −4954 | 53.368 | 5499 |
+| pll7000 | 56 | 2232 / 4464 | 56 | 5501 |
+| pll7159 | 57.272727 | 1984 / 4960 | 57.272720 | 5500 |
+
+The MiSTer columns come from the Cyclone V primitive parameters. Its normal
+manifest has no selector for the existing pll5369 assets. The pll6125 setting
+appears in core configuration for SiDi128. DE25 frequencies come from the
+generated Agilex primitives. The DE25 board recipe requests a 5500 ps SDRAM
+offset. The table records the quantized shifts. The `_96` suffix doubles the
+SDRAM and system rates. The `_180` suffix uses a half-period SDRAM output from
+the IOPLL, equivalent to MiSTer's inverted DDR output.
+
+The 48 MHz profiles use CLOCK0_50, retaining the fitted board baseline. At
+56 MHz the fixed-reference Quartus trial produced exact 28/56/112 MHz outputs
+and a 5506 ps normal shift. The external profile produced 5501 ps and supplies
+the two normal-shift variants. Both 56 MHz half-period variants use CLOCK0_50.
+The other families use CLOCK1_50 from Si5332B OUT0. All four game outputs
+remain related to the forwarded SDRAM clock in TimeQuest.
+
+The platform uses its own fixed CLOCK0_50 IOPLL for the HPS bridge, stereo
+audio and scaled HDMI. Quartus generated 100000000, 24576271 and 25217391 Hz
+respectively for the collaborator's 100, 24.576 and 25.175 MHz requests.
+MiSTer uses separate pll_audio and reconfigurable pll_hdmi assets. The DE25
+scaler runs a fixed 640×480 raster. Direct Video switches the ADV7513 to the
+native video clock and unscaled OSD data. Runtime HDMI PLL retuning and VRR
+are outstanding platform differences.
 
 On a Rev. B board the Si5332B OUT0 feeds `CLOCK1_50`. A persona that needs this output first measures it against the fixed `CLOCK0_50`. If a previous core or loader has already supplied the requested frequency, startup can proceed without register writes. Otherwise the FPGA needs the U24-to-GPIO1 I²C bridge. The upstream Menu reads the chip over this bridge. [Upstream board wiring and measurements](https://github.com/ahmadexp/MiSTer-DE25-Nano/blob/4b2aef2cd3656099155e87fe2468ae80a3db83de/mister-de25/SI5332B.md)
 
@@ -28,7 +67,10 @@ The programmer reads the existing routing and derives the VCO frequency from the
 
 ## Building the FPGA image
 
-Source generation runs without Quartus. FPGA fitting requires the Agilex 5 device backend, generated PLL IP, the licensed rev-B GHRD in `ip/terasic-ghrd`, and the matching FDCD HPS configuration. Run the Tcl recipes from the generated project's `ip/` directory. The V2 persona flow uses the Menu's synthesized FDCD partition with `DE25_HPS_PARTITION_MODE=reuse` and `DE25_HPS_PARTITION_QDB` pointing to that QDB. The GNG 48 MHz standalone project passed fitting and timing on Quartus Pro 25.3.1 patch 1.02. Other clock configurations still need their own timing and hardware checks.
+Source generation runs without Quartus. Fitting uses Quartus Pro 25.3.1
+patch 1.02 with the Agilex 5 backend, the licensed Rev. B GHRD and the
+matching FDCD HPS partition. The runner checks the full setup/hold constraint
+verdict, all timing summary entries and the HPS I/O hash before packaging.
 
 ## GNG resolution and reset validation
 
@@ -47,3 +89,68 @@ The [GNG JTAG test](ver/gng-jtag/README.md) documents the three successful
 reset/start cycles, the coin-pulse correction, and the limits of that hardware
 test. Its read-only input diagnostics are opt-in with
 `jtcore gng -t de25 -d DE25_GNG_DIAGNOSTICS`.
+
+## Compiler container and release ZIP
+
+`jtcore25.df` extends the amd64 `jotego/jtcore-base` image. Stage the
+validated Quartus Pro 25.3.1 patch 1.02 installation with Agilex 5 device
+support under `$QUARTUS_INSTALL/25.3.1`, then build from the repository root.
+
+```sh
+QUARTUS_INSTALL=/path/to/altera modules/jtframe/devops/build-dockers.sh --jtcore25
+```
+
+Supply the Quartus license server at runtime through `LM_LICENSE_FILE`.
+Mount the matching DE25 Platform V2 QDB, Menu I/O hash and bootloader as
+`DE25_PLATFORM_INPUTS` for the build. DE25 owns the timing and HPS-first packaging scripts. Use the pristine
+Rev. B Terasic GHRD as `terasic-ghrd/` in the inputs directory or set
+`DE25_GHRD` to its separately mounted directory. The inputs directory uses
+the following filenames.
+
+- `de25_mister_hps_fdcd_synth.qdb`
+- `menu_v2.rbf.hps-io-hash`
+- `u-boot-spl-dtb.hex`
+
+With the checkout mounted at `/jtcores`, run
+`bash /jtcores/modules/jtframe/devops/xjtcore.sh gng de25` as the image command.
+The runner builds the FPGA project, checks timing and the HPS I/O hash, and
+writes `release/jtgng-de25-<commit>.zip`. The archive contains
+`release/de25/jtgng.rbf`, its hash sidecars and the standard
+`release/mra/` files generated by JTFRAME.
+
+## Digital platform verification
+
+Run `ver/test-platform.sh` with Icarus Verilog, NVC (VHDL 2008) and Python 3.
+The Direct Video test sends the HPS configuration transaction, switches the HDMI
+clock in both directions and checks native sync, blanking and pixels. On the
+selected top, `de25_mister_top`, native video passes through sync correction,
+scanlines and the native OSD. A framebuffer request selects scaled HDMI. The
+scaled path captures video through the Avalon framebuffer, applies the programmed
+aspect window and composites the HDMI OSD after scaling. The scaler test uses
+the target's VHDL and a burst-memory model. One output frame contains 288,000
+source pixels and 19,200 border pixels in its 640×480 active area.
+
+The tests also cover host framebuffer descriptors, polyphase coefficients,
+48/96 kHz stereo serialization, attenuation, filter programming, resolution
+queries, synchronized reset release and seven Si5332 startup cases. The physical
+transmitter, clock source, SDRAM and HPS software are outside those simulations.
+
+Normal DE25 release generation builds the MRA before source selection because
+some cores generate Verilog ROM headers during MRA conversion. Beta builds use
+the target's effective beta settings for both the MRA and the FPGA. The standalone
+export includes selected Verilog includes, memory initialization files and both
+FX68K microcode ROMs for cores using that CPU.
+
+The DE25 configuration audit exercised 95 core configurations. Fifteen standalone
+clock selections cover the eight active combinations plus fixture selections for
+the other prebuilt combinations. The longest release OSD string used 841 of
+1,024 bytes. Source selection, fitted timing and physical operation represent
+separate checks.
+
+The platform still has digital differences from MiSTer. The scaled HDMI mode
+has fixed totals. Arbitrary HDMI mode programming, VRR, Linux indexed-framebuffer
+palette fetch, optional HPS ALSA playback and per-mode colorimetry still need
+platform work. Physical VGA and analog-only options are deferred. Rev. B testing
+is needed for cold and warm Si5332 transitions, SDRAM at 96/112 MHz, HDMI sink
+reacquisition in both directions, audio-rate changes, and loading representative
+MRAs and ROMs through Main.

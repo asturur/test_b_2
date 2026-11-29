@@ -262,8 +262,17 @@ if [ $SKIP_COMPILE = FALSE ]; then
         # Create the QIP file
         if [ -e $CORES/$PRJ/cfg/mem.yaml ]; then jtframe mem $PRJ --target=$TARGET $LOCAL_GEN $NODBG || exit $?; fi
         jtframe mmr $PRJ
-        jtframe files syn $PRJ --target=$TARGET $LOCAL_GEN || exit $?
-        if [ $TARGET = de25 ]; then exit 0; fi
+        if [ "$TARGET" = de25 ]; then
+            jtframe files syn "$PRJ" --target="$TARGET" $LOCAL_GEN $(macros2def) $(umacros2undef) || exit $?
+        else
+            jtframe files syn "$PRJ" --target="$TARGET" $LOCAL_GEN || exit $?
+        fi
+        if [ "$TARGET" = de25 ]; then
+            if grep -q '/fx68k/hdl/fx68k.sv$' files.qip; then
+                ln -srf "$MODULES/fx68k/hdl/microrom.mem" "$MODULES/fx68k/hdl/nanorom.mem" . || exit 1
+            fi
+            exit 0
+        fi
         # Compilation
         if ! compile_quartus; then
             grep -i error "$LOG" -A 2

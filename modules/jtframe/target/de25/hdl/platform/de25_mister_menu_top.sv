@@ -238,10 +238,11 @@ module de25_mister_top (
     wire [15:0] io_din;
     wire io_fpga;
     wire io_uio;
-    wire io_strobe;
+    wire io_strobe, vs_wait;
+    wire [15:0] system_response;
     wire io_ack;
     wire io_osd = gp_out_sync[19] & ~gp_out_sync[18];
-    wire shell_osd_status;
+    wire shell_osd_status, scaled_osd_status, native_osd_status;
     wire [1:0] core_reset_state;
 
 `ifdef DE25_PC110_CORE
@@ -673,10 +674,10 @@ module de25_mister_top (
         .hdmi_int_n(HDMI_TX_INT),
         .io_ver(2'd1),
         .io_wait(io_wait),
-        .vs_wait(1'b0),
+        .vs_wait(vs_wait),
         .io_wide(io_wide),
         .io_dout(io_dout),
-        .io_dout_sys(16'd0),
+        .io_dout_sys(system_response),
         .diagnostic(gp_diagnostic),
         .io_din(io_din),
         .io_fpga(io_fpga),
@@ -765,14 +766,83 @@ module de25_mister_top (
 
     wire core_clk_video;
     wire core_ce_pixel;
+    wire [15:0] platform_config;
+    wire force_scaler;
+`ifdef JTFRAME_CRT480I
+    wire crt480i_on;
+`else
+    wire crt480i_on = 1'b0;
+`endif
+    wire native_hdmi = platform_config[10] && (crt480i_on || !(platform_config[12] || force_scaler));
+    assign shell_osd_status = native_hdmi ? native_osd_status : scaled_osd_status;
+    wire scaler_vblank;
+    (* ASYNC_REG = "TRUE" *) logic [1:0] fb_vblank_pipe = 0;
+    always_ff @(posedge core_clk_video) fb_vblank_pipe <= {fb_vblank_pipe[0],scaler_vblank};
+    wire core_fb_vblank = fb_vblank_pipe[1];
+
     wire [7:0] core_r;
     wire [7:0] core_g;
     wire [7:0] core_b;
     wire core_hs;
     wire core_vs;
     wire core_de;
-    wire core_f1;
     wire [1:0] core_scanlines;
+    wire core_f1;
+    wire [12:0] core_arx, core_ary;
+    wire [11:0] hmin, hmax, vmin, vmax, hdmi_width, hdmi_height;
+    wire [4:0] attenuation;
+    wire linux_fb, linux_filter, coef_wr, mask_wr;
+    wire [15:0] mask_data;
+    wire scaler_border;
+    wire [5:0] linux_format;
+    wire [31:0] linux_base;
+    wire [11:0] linux_width, linux_height, coef_addr;
+    wire [13:0] linux_stride;
+    wire [9:0] coef_data;
+    wire [2:0] scaler_filter;
+    wire core_freeze, core_blackout, core_bob;
+    de25_video_window window (
+        .clk(core_clk_sys), .io_uio(io_uio), .io_strobe(io_strobe), .io_din(io_din),
+        .hdmi_vs(HDMI_TX_VS), .native_vs(core_vs), .vs_wait(vs_wait), .response(system_response),
+        .core_fb_en(core_fb_en), .core_format(core_fb_format), .core_base(core_fb_base),
+        .core_width(core_fb_width), .core_height(core_fb_height), .core_stride(core_fb_stride),
+        .arx(core_arx), .ary(core_ary), .hmin(hmin), .hmax(hmax), .vmin(vmin), .vmax(vmax),
+        .width(hdmi_width), .height(hdmi_height), .attenuation(attenuation),
+        .linux_fb(linux_fb), .linux_filter(linux_filter), .fb_base(linux_base), .fb_format(linux_format),
+        .fb_width(linux_width), .fb_height(linux_height), .fb_stride(linux_stride),
+        .mask_wr(mask_wr), .mask_data(mask_data),
+        .scaler_filter(scaler_filter), .coef_addr(coef_addr), .coef_data(coef_data), .coef_wr(coef_wr)
+    );
+    wire [23:0] line_rgb;
+    wire line_ce, line_de, line_hs, line_vs;
+    wire fixed_hs, fixed_vs;
+    sync_fix native_hsync(core_clk_video, core_hs, fixed_hs);
+    sync_fix native_vsync(core_clk_video, core_vs, fixed_vs);
+    scanlines native_lines (
+        .clk(core_clk_video), .scanlines(core_scanlines),
+        .din(core_de ? {core_r,core_g,core_b} : 24'd0),
+        .hs_in(fixed_hs), .vs_in(fixed_vs), .de_in(core_de), .ce_in(core_ce_pixel),
+        .dout(line_rgb), .hs_out(line_hs), .vs_out(line_vs), .de_out(line_de), .ce_out(line_ce)
+    );
+
+`ifdef JTFRAME_CRT480I
+    wire progressive_ce, progressive_de, progressive_hs, progressive_vs;
+    wire progressive_fixed_hs, progressive_fixed_vs;
+    wire [23:0] progressive_rgb;
+    sync_fix progressive_hsync(core_clk_video, progressive_hs, progressive_fixed_hs);
+    sync_fix progressive_vsync(core_clk_video, progressive_vs, progressive_fixed_vs);
+    wire use_progressive = crt480i_on && !platform_config[10];
+    wire [23:0] capture_rgb = use_progressive ? progressive_rgb : line_rgb;
+    wire capture_ce = use_progressive ? progressive_ce : line_ce;
+    wire capture_de = use_progressive ? progressive_de : line_de;
+    wire capture_hs = use_progressive ? progressive_fixed_hs : line_hs;
+    wire capture_vs = use_progressive ? progressive_fixed_vs : line_vs;
+    wire capture_f1 = !use_progressive && core_f1;
+`else
+    wire [23:0] capture_rgb = line_rgb;
+    wire capture_ce = line_ce, capture_de = line_de, capture_hs = line_hs, capture_vs = line_vs;
+    wire capture_f1 = core_f1;
+`endif
     wire [23:0] shell_video_data;
     wire shell_video_hs;
     wire shell_video_vs;
@@ -789,7 +859,7 @@ module de25_mister_top (
     wire scaler_ddram_read;
     wire scaler_ddram_write;
 `endif
-`ifdef DE25_CORE_HAS_FB
+`ifdef JTFRAME_VERTICAL
     wire        core_fb_en;
     wire  [4:0] core_fb_format;
     wire [11:0] core_fb_width;
@@ -815,7 +885,11 @@ module de25_mister_top (
     end
 `endif
 `else
-    wire        core_fb_en = 1'b0;
+    wire        core_fb_en = 1'b0, core_fb_force_blank = 1'b0;
+    wire [4:0] core_fb_format = 0;
+    wire [11:0] core_fb_width = 0, core_fb_height = 0;
+    wire [31:0] core_fb_base = 0;
+    wire [13:0] core_fb_stride = 0;
 `endif
 
 `ifdef DE25_HPS_BUS_49
@@ -825,14 +899,14 @@ module de25_mister_top (
     assign hps_bus[48]    = core_fb_en;
     assign hps_bus[47:46] = core_scanlines;
 `endif
-    assign hps_bus[45]    = core_f1;
-    assign hps_bus[44]    = core_vs;
+    assign hps_bus[45]    = capture_f1;
+    assign hps_bus[44]    = HDMI_TX_VS;
     assign hps_bus[43]    = clk_hps;
     assign hps_bus[42]    = core_clk_video;
-    assign hps_bus[41]    = core_ce_pixel;
-    assign hps_bus[40]    = core_de;
-    assign hps_bus[39]    = core_hs;
-    assign hps_bus[38]    = core_vs;
+    assign hps_bus[41]    = capture_ce;
+    assign hps_bus[40]    = capture_de;
+    assign hps_bus[39]    = capture_hs;
+    assign hps_bus[38]    = capture_vs;
     assign hps_bus[35]    = io_fpga;
     assign hps_bus[34]    = io_uio;
     assign hps_bus[33]    = io_strobe;
@@ -986,15 +1060,25 @@ module de25_mister_top (
     wire audio_data;
 
 `ifdef DE25_PLATFORM_V2
+    wire [15:0] pcm_l, pcm_r;
+    wire [1:0] core_audio_mix;
+    de25_audio_control audio_filter(
+        .clk(core_clk_sys), .audio_clk(clk_audio), .reset(audio_reset),
+        .io_uio(io_uio), .io_strobe(io_strobe), .io_din(io_din),
+        .core_l(audio_left), .core_r(audio_right), .core_signed(audio_signed), .mix(core_audio_mix),
+        .rate_96k(platform_config[6]), .pcm_l(pcm_l), .pcm_r(pcm_r)
+    );
     de25_mister_audio_v2 audio (
 `else
     de25_mister_audio audio (
 `endif
         .clk_audio(clk_audio),
         .reset(audio_reset),
-        .core_left(audio_left),
-        .core_right(audio_right),
-        .core_signed(audio_signed),
+        .core_left(pcm_l),
+        .core_right(pcm_r),
+        .core_signed(1'b1),
+        .attenuation(attenuation),
+        .rate_96k(platform_config[6]),
         .bit_clock(audio_bit_clock),
         .word_clock(audio_word_clock),
         .serial_data(audio_data)
@@ -1045,32 +1129,38 @@ module de25_mister_top (
 `endif
         .RESET(core_reset),
         .HPS_BUS(hps_bus),
+        .PLATFORM_CONFIG(platform_config),
         .CLK_VIDEO(core_clk_video),
         .CE_PIXEL(core_ce_pixel),
-        .VIDEO_ARX(),
-        .VIDEO_ARY(),
+        .VIDEO_ARX(core_arx),
+        .VIDEO_ARY(core_ary),
         .VGA_R(core_r),
         .VGA_G(core_g),
         .VGA_B(core_b),
         .VGA_HS(core_hs),
         .VGA_VS(core_vs),
         .VGA_DE(core_de),
+`ifdef JTFRAME_CRT480I
+        .CRT480I_ON(crt480i_on), .NATIVE_CE(progressive_ce), .NATIVE_DE(progressive_de),
+        .NATIVE_HS(progressive_hs), .NATIVE_VS(progressive_vs),
+        .NATIVE_R(progressive_rgb[23:16]), .NATIVE_G(progressive_rgb[15:8]), .NATIVE_B(progressive_rgb[7:0]),
+`endif
         .VGA_F1(core_f1),
         .VGA_SL(core_scanlines),
-        .VGA_SCALER(),
+        .VGA_SCALER(force_scaler),
         .VGA_DISABLE(),
-        .HDMI_WIDTH(12'd0),
-        .HDMI_HEIGHT(12'd0),
-        .HDMI_FREEZE(),
-        .HDMI_BLACKOUT(),
-`ifdef DE25_CORE_HAS_FB
+        .HDMI_WIDTH(platform_config[10] ? 12'd0 : hdmi_width),
+        .HDMI_HEIGHT(platform_config[10] ? 12'd0 : hdmi_height),
+        .HDMI_FREEZE(core_freeze),
+        .HDMI_BLACKOUT(core_blackout),
+`ifdef JTFRAME_VERTICAL
         .FB_EN(core_fb_en),
         .FB_FORMAT(core_fb_format),
         .FB_WIDTH(core_fb_width),
         .FB_HEIGHT(core_fb_height),
         .FB_BASE(core_fb_base),
         .FB_STRIDE(core_fb_stride),
-        .FB_VBL(core_vs),
+        .FB_VBL(core_fb_vblank),
         .FB_LL(1'b0),
         .FB_FORCE_BLANK(core_fb_force_blank),
 `ifdef DE25_CORE_HAS_FB_PALETTE
@@ -1082,7 +1172,7 @@ module de25_mister_top (
 `endif
 `endif
 `ifdef DE25_CORE_HAS_HDMI_BOB_DEINT
-        .HDMI_BOB_DEINT(),
+        .HDMI_BOB_DEINT(core_bob),
 `endif
         .LED_USER(core_led_user),
         .LED_POWER(core_led_power),
@@ -1092,7 +1182,7 @@ module de25_mister_top (
         .AUDIO_L(audio_left),
         .AUDIO_R(audio_right),
         .AUDIO_S(audio_signed),
-        .AUDIO_MIX(),
+        .AUDIO_MIX(core_audio_mix),
 `ifdef DE25_CORE_HAS_TAPE_IN
         .TAPE_IN(1'b0),
 `endif
@@ -1213,10 +1303,20 @@ module de25_mister_top (
     wire        shell_osd_input_hs = core_hs;
 `elsif DE25_VIDEO_SCALER
     wire        shell_osd_clk = clk_aux;
-    wire [23:0] shell_osd_input_data = scaler_video_data;
-    wire        shell_osd_input_de = scaler_video_de;
-    wire        shell_osd_input_vs = scaler_video_vs;
-    wire        shell_osd_input_hs = scaler_video_hs;
+    logic fb_blank_meta = 0, fb_blank = 0;
+    always_ff @(posedge clk_aux) begin
+        fb_blank_meta <= core_fb_force_blank && !linux_fb;
+        fb_blank <= fb_blank_meta;
+    end
+    wire [23:0] shell_osd_input_data;
+    wire shell_osd_input_de, shell_osd_input_vs, shell_osd_input_hs;
+    shadowmask scaled_mask (
+        .clk(clk_aux), .clk_sys(core_clk_sys), .cmd_wr(mask_wr), .cmd_in(mask_data),
+        .din(fb_blank ? 24'd0 : scaler_video_data), .enable(!linux_fb),
+        .hs_in(scaler_video_hs), .vs_in(scaler_video_vs), .de_in(scaler_video_de), .brd_in(scaler_border),
+        .dout(shell_osd_input_data), .hs_out(shell_osd_input_hs),
+        .vs_out(shell_osd_input_vs), .de_out(shell_osd_input_de)
+    );
 `else
     wire        shell_osd_clk = core_clk_video;
     wire [23:0] shell_osd_input_data = {core_r, core_g, core_b};
@@ -1251,7 +1351,7 @@ module de25_mister_top (
         .de_out(shell_video_de),
         .vs_out(shell_video_vs),
         .hs_out(shell_video_hs),
-        .osd_status(shell_osd_status)
+        .osd_status(scaled_osd_status)
     );
 
 `ifdef DE25_VIDEO_SCALER
@@ -1292,17 +1392,17 @@ module de25_mister_top (
     ) video_scaler (
         .reset_na(~core_reset),
         .run(1'b1),
-        .freeze(1'b0),
-        .bob_deint(1'b0),
+        .freeze(core_freeze),
+        .bob_deint(core_bob),
         .i_clk(core_clk_video),
-        .i_ce(core_ce_pixel),
-        .i_r(core_r),
-        .i_g(core_g),
-        .i_b(core_b),
-        .i_hs(core_hs),
-        .i_vs(core_vs),
-        .i_fl(core_f1),
-        .i_de(core_de),
+        .i_ce(capture_ce),
+        .i_r(capture_rgb[23:16]),
+        .i_g(capture_rgb[15:8]),
+        .i_b(capture_rgb[7:0]),
+        .i_hs(capture_hs),
+        .i_vs(capture_vs),
+        .i_fl(capture_f1),
+        .i_de(capture_de),
         .iauto(1'b1),
         .himin(0),
         .himax(0),
@@ -1316,29 +1416,37 @@ module de25_mister_top (
         .o_hs(scaler_video_hs),
         .o_vs(scaler_video_vs),
         .o_de(scaler_video_de),
+        .o_brd(scaler_border),
+        .o_vbl(scaler_vblank),
+        .o_fb_ena(linux_fb || core_fb_en),
+        .o_fb_hsize(linux_fb ? linux_width : core_fb_width),
+        .o_fb_vsize(linux_fb ? linux_height : core_fb_height),
+        .o_fb_format(linux_fb ? linux_format : {1'b0,core_fb_format}),
+        .o_fb_base(linux_fb ? linux_base : core_fb_base),
+        .o_fb_stride(linux_fb ? linux_stride : core_fb_stride),
         .htotal(800),
         .hsstart(656),
         .hsend(752),
         .hdisp(640),
-        .hmin(64),
-        .hmax(575),
+        .hmin(hmin),
+        .hmax(hmax),
         .vtotal(525),
         .vsstart(490),
         .vsend(492),
         .vdisp(480),
-        .vmin(0),
-        .vmax(479),
+        .vmin(vmin),
+        .vmax(vmax),
         .vrr(1'b0),
         .vrrmax(525),
-        .swblack(1'b0),
+        .swblack(core_blackout),
         // Standard MiSTer operation uses triple buffering when low latency is
         // disabled. It lets the independent PC110 and HDMI frame cadences
         // exchange complete frames without tearing.
-        .mode(5'b01000),
+        .mode({2'b01,linux_fb ? linux_filter : (|scaler_filter),2'b00}),
         .poly_clk(core_clk_sys),
-        .poly_a(12'd0),
-        .poly_dw(10'd0),
-        .poly_wr(1'b0),
+        .poly_a(coef_addr),
+        .poly_dw(coef_data),
+        .poly_wr(coef_wr),
         // Use the HPS bridge clock for both sides of the scaler's Avalon port.
         .avl_clk(clk_hps),
         .avl_waitrequest(vbuf_av_waitrequest),
@@ -1716,24 +1824,30 @@ module de25_mister_top (
 `endif
 `endif
 
-    // Core video is registered on the rising edge of its source clock. The
-    // ADV7513 samples its parallel input on a rising edge, so forward the
-    // opposite phase to give RGB, DE, and sync half a pixel period of setup.
-    // The output-delay constraints model this same inverted relationship.
-`ifdef DE25_MENU_CORE
-    // Menu's direct HDMI data and sync are registered by core_clk_video. The
-    // scaler remains compiled for framebuffer capture, but it does not own the
-    // direct Menu output clock.
-    assign HDMI_TX_CLK = ~core_clk_video;
-`elsif DE25_VIDEO_SCALER
-    assign HDMI_TX_CLK = ~clk_aux;
-`else
-    assign HDMI_TX_CLK = ~core_clk_video;
-`endif
-    assign HDMI_TX_HS  = hdmi_selected_hs;
-    assign HDMI_TX_VS  = hdmi_selected_vs;
-    assign HDMI_TX_D   = hdmi_selected_data;
-    assign HDMI_TX_DE  = hdmi_selected_de;
+    wire [23:0] native_osd_rgb, native_rgb;
+    wire native_osd_hs, native_osd_vs, native_hs, native_vs, native_de;
+    osd native_shell_osd (
+        .clk_sys(core_clk_sys), .menu_core(1'b0), .force_highres(1'b0),
+        .io_osd(gp_out_sync[19] & ~gp_out_sync[20]), .io_strobe(io_strobe), .io_din(io_din),
+        .clk_video(core_clk_video), .din(line_rgb), .de_in(line_de),
+        .vs_in(line_vs), .hs_in(line_hs), .dout(native_osd_rgb),
+        .vs_out(native_osd_vs), .hs_out(native_osd_hs), .de_out(), .osd_status(native_osd_status)
+    );
+    de25_direct_video direct_output (
+        .clk_vid(core_clk_video), .ce_pix(core_ce_pixel), .csync_en(platform_config[3]),
+        .dv_data_osd(native_osd_rgb), .dv_hs_osd(native_osd_hs), .dv_vs_osd(native_osd_vs),
+        .dv_data(native_rgb), .dv_hs(native_hs), .dv_vs(native_vs), .dv_de(native_de)
+    );
+    wire scaled_csync;
+    de25_csync composite_scaled(shell_osd_clk, hdmi_selected_hs, hdmi_selected_vs, scaled_csync);
+    wire tx_scaled_hs = platform_config[10] && platform_config[3] ? scaled_csync : hdmi_selected_hs;
+    de25_hdmi_switch hdmi_switch (
+        .control_clk(core_clk_sys), .direct(native_hdmi),
+        .native_clk(core_clk_video), .scaled_clk(shell_osd_clk),
+        .native_video({native_rgb,native_hs,native_vs,native_de}),
+        .scaled_video({hdmi_selected_data,tx_scaled_hs,hdmi_selected_vs,hdmi_selected_de}),
+        .tx_clk(HDMI_TX_CLK), .tx_video({HDMI_TX_D,HDMI_TX_HS,HDMI_TX_VS,HDMI_TX_DE})
+    );
     assign HDMI_MCLK   = clk_audio;
     assign HDMI_SCLK   = audio_bit_clock;
     assign HDMI_LRCLK  = audio_word_clock;
@@ -1769,6 +1883,7 @@ module de25_mister_top (
         .clk(CLOCK0_50),
         .reset_n(~ninit_done & KEY[1] & (&hdmi_power_on_reset)),
         .interrupt_n(HDMI_TX_INT),
+        .rate_96k(platform_config[6]),
         .scl(HDMI_I2C_SCL),
         .sda(HDMI_I2C_SDA),
         .done(hdmi_init_done),
@@ -1917,7 +2032,7 @@ module de25_mister_top (
                     v2_si5332_identity, v2_si5332_address,
                     v2_si5332_identity_valid,
 `endif
-`ifdef DE25_CORE_HAS_FB
+`ifdef JTFRAME_VERTICAL
                     core_fb_format, core_fb_width, core_fb_height,
                     core_fb_base, core_fb_stride, core_fb_force_blank,
 `ifdef DE25_CORE_HAS_FB_PALETTE

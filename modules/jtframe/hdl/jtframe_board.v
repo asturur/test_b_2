@@ -293,7 +293,9 @@ reg  show_credits;
         show_credits <=  locked | ~dip_pause;
         `ifdef MISTER
             if( osd_credits_disabled ) show_credits <= 0;
-        `endif;
+        `elsif DE25
+            if( osd_credits_disabled ) show_credits <= 0;
+        `endif
         `ifdef JTFRAME_CREDITS_AON
             show_credits <= 1;
         `endif

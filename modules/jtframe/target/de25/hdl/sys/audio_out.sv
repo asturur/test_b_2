@@ -63,6 +63,7 @@ module audio_out
 	output       dac_r
 );
 
+wire [15:0] al, ar;
 localparam AUDIO_RATE = 48000;
 localparam AUDIO_DW = 16;
 
@@ -135,6 +136,25 @@ sigma_delta_dac #(15) sd_r
 	.DACout(dac_r)
 );
 
+de25_audio_processing #(.CLK_RATE(CLK_RATE)) processing(
+    .clk(clk), .reset(reset), .sample_rate(sample_rate), .is_signed(is_signed),
+    .flt_rate(flt_rate), .cx(cx), .cx0(cx0), .cx1(cx1), .cx2(cx2),
+    .cy0(cy0), .cy1(cy1), .cy2(cy2), .att(att), .boost(boost), .mix(mix),
+    .core_l(core_l), .core_r(core_r), .alsa_l(alsa_l), .alsa_r(alsa_r), .al(al), .ar(ar)
+);
+endmodule
+
+module de25_audio_processing #(parameter CLK_RATE = 24576000) (
+    input wire clk, reset, sample_rate, is_signed,
+    input wire [31:0] flt_rate,
+    input wire [39:0] cx,
+    input wire [7:0] cx0, cx1, cx2,
+    input wire [23:0] cy0, cy1, cy2,
+    input wire [4:0] att,
+    input wire [1:0] boost, mix,
+    input wire [15:0] core_l, core_r, alsa_l, alsa_r,
+    output wire [15:0] al, ar
+);
 reg sample_ce;
 always @(posedge clk) begin
 	reg [8:0] div = 0;
@@ -242,7 +262,7 @@ DC_blocker dcb_r
 	.dout(adr)
 );
 
-wire [15:0] al, audio_l_pre;
+wire [15:0] audio_l_pre, audio_r_pre;
 aud_mix_top audmix_l
 (
 	.clk(clk),
@@ -259,7 +279,7 @@ aud_mix_top audmix_l
 	.out(al)
 );
 
-wire [15:0] ar, audio_r_pre;
+
 aud_mix_top audmix_r
 (
 	.clk(clk),
@@ -305,10 +325,10 @@ localparam boost_a2 = 4;
 localparam boost_x2 = ((32767 * (boost_f2 - 1)) / ((boost_f2 * boost_a2) - 1)) + 1;
 localparam boost_b2 = boost_x2 * boost_a2;
 
-localparam  [1:0][2:0] boost_f = '{$clog2(boost_f2), $clog2(boost_f1)};
-localparam  [1:0][2:0] boost_a = '{$clog2(boost_a2), $clog2(boost_a1)};
-localparam [1:0][15:0] boost_x = '{boost_x2[15:0], boost_x1[15:0]};
-localparam [1:0][15:0] boost_b = '{boost_b2[15:0], boost_b1[15:0]};
+wire [2:0] boost_f = boost[1] ? $clog2(boost_f2) : $clog2(boost_f1);
+wire [2:0] boost_a = boost[1] ? $clog2(boost_a2) : $clog2(boost_a1);
+wire [15:0] boost_x = boost[1] ? boost_x2 : boost_x1;
+wire [15:0] boost_b = boost[1] ? boost_b2 : boost_b1;
 
 reg signed [15:0] a1;
 reg signed [16:0] a2, a3, a4;
@@ -318,7 +338,7 @@ always @(posedge clk) if (ce) begin
 
 	v0 <= core_audio[15] ? (~core_audio) + 1'd1 : core_audio;
 	s0 <= core_audio[15];
-	v1 <= (v0 < boost_x[boost[1]]) ? (v0 << boost_a[boost[1]]) : (((v0 - boost_x[boost[1]]) >> boost_f[boost[1]]) + boost_b[boost[1]]);
+	v1 <= (v0 < boost_x) ? (v0 << boost_a) : (((v0 - boost_x) >> boost_f) + boost_b);
 	s1 <= s0;
 
 	a1 <= boost ? (s1 ? ~(v1-1'd1) : v1) : core_audio;

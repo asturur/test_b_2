@@ -8,12 +8,22 @@ jtframe/target/de25:
       - jtframe_mr_ddrtest.v
       - jtframe_target_info.sv
       - sync_fix.sv
+  - when: [ JTFRAME_REGRESSION ]
+    get: [ jtframe_mister_uio.v, jtframe_mister_capture.v, jtframe_mister_cab.v ]
+  - when: [ JTFRAME_SAVEGAME ]
+    get: [ jtframe_mister_cartsave.v ]
+  - when: [ JTFRAME_CRT480I ]
+    get: [ jtframe_crt_480i.sv ]
   - from: platform
     get:
       - adv7513_init.sv
+      - de25_video_window.sv
+      - de25_direct_video.sv
+      - de25_hdmi_switch.sv
       - de25_clock_frequency_monitor.sv
       - de25_hps_warm_reset_handshake.sv
       - de25_i2c_register_master.sv
+      - de25_audio_control.sv
       - de25_mister_audio_v2.sv
       - de25_mister_ddram.sv
       - de25_mister_gp_bridge.sv
@@ -28,6 +38,8 @@ jtframe/target/de25:
       - de25_si5332_out0.sv
   - from: sys
     get:
+      - audio_out.sv
+      - iir_filter.v
       - arcade_video.v
       - gamma_corr.sv
       - hps_io.sv
@@ -37,13 +49,18 @@ jtframe/target/de25:
       - video_freak.sv
       - video_freezer.sv
       - video_mixer.sv
+      - shadowmask.sv
       - ascal.vhd
       - osd.v
+      - scanlines.v
   - get:
       - DE25_MISTER_MENU.sdc
       - de25_platform_v2.sdc
       - gng_sdram.sdc
 jtframe:
+  - from: keyboard
+    when: [ JTFRAME_REGRESSION ]
+    get: [ jtframe_cab_stream.v ]
   - from: sdram
     get:
     - jtframe_shadow.v

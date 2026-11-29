@@ -2,7 +2,7 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// MiSTer-compatible 48 kHz, 16-bit stereo I2S transmitter.
+// MiSTer-compatible 48/96 kHz, 16-bit stereo I2S transmitter.
 //
 // clk_audio is nominally 24.576 MHz. BCLK is clk_audio/16 (1.536 MHz), and
 // LRCLK is BCLK/32 (48 kHz). Core samples may originate in another domain, so
@@ -14,6 +14,8 @@ module de25_mister_audio_v2 (
     input  wire [15:0] core_left,
     input  wire [15:0] core_right,
     input  wire        core_signed,
+    input  wire [4:0]  attenuation,
+    input  wire        rate_96k,
     output logic       bit_clock,
     output logic       word_clock,
     output logic       serial_data
@@ -28,6 +30,9 @@ module de25_mister_audio_v2 (
     logic signed_sync = 1'b1;
     logic signed_stable = 1'b1;
 
+    (* ASYNC_REG = "TRUE" *) logic [4:0] att_meta = 0, att_sync = 0;
+    (* ASYNC_REG = "TRUE" *) logic [1:0] rate_sync = 0;
+    logic fast_frame = 0;
     logic [2:0] clock_divider = '0;
     logic [7:0] bit_count = 8'd1;
     logic [15:0] left_latched = '0;
@@ -39,6 +44,9 @@ module de25_mister_audio_v2 (
         {~right_stable[15], right_stable[14:0]};
 
     always_ff @(posedge clk_audio) begin
+        rate_sync <= {rate_sync[0],rate_96k};
+        att_meta <= attenuation;
+        att_sync <= att_meta;
         left_meta <= core_left;
         left_sync <= left_meta;
         if (left_meta == left_sync)
@@ -55,6 +63,7 @@ module de25_mister_audio_v2 (
             signed_stable <= signed_sync;
 
         if (reset) begin
+            fast_frame <= 0;
             clock_divider <= '0;
             bit_count <= 8'd1;
             left_latched <= '0;
@@ -64,7 +73,8 @@ module de25_mister_audio_v2 (
             serial_data <= 1'b0;
         end else begin
             clock_divider <= clock_divider + 1'b1;
-            if (&clock_divider) begin
+            if (fast_frame ? (&clock_divider[1:0]) : (&clock_divider)) begin
+                clock_divider <= 0;
                 bit_clock <= ~bit_clock;
                 // The old high level identifies the high-to-low transition.
                 if (bit_clock) begin
@@ -72,8 +82,9 @@ module de25_mister_audio_v2 (
                         bit_count <= 8'd1;
                         word_clock <= ~word_clock;
                         if (word_clock) begin
-                            left_latched <= converted_left;
-                            right_latched <= converted_right;
+                            fast_frame <= rate_sync[1];
+                            left_latched <= att_sync[4] ? 16'sd0 : $signed(converted_left) >>> att_sync[3:0];
+                            right_latched <= att_sync[4] ? 16'sd0 : $signed(converted_right) >>> att_sync[3:0];
                         end
                     end else begin
                         bit_count <= bit_count + 1'b1;

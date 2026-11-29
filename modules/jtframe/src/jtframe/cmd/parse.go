@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"text/template"
 
 	"jotego/jtframe/common"
@@ -43,6 +44,7 @@ func init() {
 
 	flag.StringVarP(&target, "target", "t", "mist", "Target platform: mist, mister, pocket, etc.")
 	flag.StringVarP(&extra_def, "def", "d", "", "Defines macros, separated by comma")
+	flag.StringVarP(&extra_undef, "undef", "u", "", "Undefines macros, separated by comma")
 	flag.StringVarP(&output_filename, "output", "o", "/dev/stdout", "Output file")
 }
 
@@ -55,8 +57,14 @@ var funcMap = template.FuncMap{
 }
 
 func parse_txt(corename, tpath, newdef string) ([]byte, error) {
-	macros.MakeMacros(corename, target)
-	macros.AddKeyValPairs(newdef)
+	add, discard := strings.Split(newdef, ","), strings.Split(extra_undef, ",")
+	if target == "de25" {
+		macros.ResolveOverrides(corename, target, add, discard)
+	} else {
+		macros.MakeMacros(corename, target)
+		macros.AddKeyValPairs(add...)
+	}
+	macros.Remove(discard...)
 
 	basename := filepath.Base(tpath)
 	t, e := template.New(basename).Funcs(sprig.FuncMap()).Funcs(funcMap).ParseFiles(tpath)
