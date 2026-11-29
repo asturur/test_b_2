@@ -54,4 +54,4 @@ set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to HDMI_TX_VS
 # Keep the infrastructure PLL at the FDCD baseline site. With CLOCK1 driving
 # the game PLL, unconstrained placement can put the infrastructure PLL in
 # the HPS LPDDR tile at X63/Y53 and change the HPS-first I/O configuration.
-set_location_assignment IOPLL_X63_Y0_N91 -to {platform_clocks|infrastructure_pll|system_pll|system_pll|tennm_ph2_iopll}
+set_location_assignment IOPLL_X63_Y0_N91 -to {platform_clocks|infrastructure_pll|tennm_ph2_iopll}

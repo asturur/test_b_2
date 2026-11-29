@@ -1,9 +1,19 @@
 # Rev-B external timing from the DE25 Atari7800 port, using JTFRAME's
 # forwarded game PLL clock. Values include the board flight-time mismatch.
 set dram_clk [get_ports DRAM_CLK]
-set pll_out [get_pins {core|game_clocks|system_pll|system_pll|tennm_ph2_iopll|out_clk[1]}]
 # This file is also sourced before the common asynchronous clock groups.
 if {[get_collection_size [get_clocks -nowarn DE25_JT_SDRAM]] == 0} {
+    set doubled 0
+    set inverted 0
+    foreach_in_collection assignment [get_all_global_assignments -name VERILOG_MACRO] {
+        set macro [lindex $assignment 2]
+        if {[regexp {^JTFRAME_SDRAM96(=|$)} $macro]} { set doubled 1 }
+        if {[regexp {^JTFRAME_180SHIFT=([0-9]+)$} $macro -> phase]} {
+            set inverted [expr {$phase != 0}]
+        }
+    }
+    set index [lindex {1 4 5 6} [expr {2 * $inverted + $doubled}]]
+    set pll_out [get_pins [format {core|game_clocks|tennm_ph2_iopll|out_clk[%d]} $index]]
     create_generated_clock -name DE25_JT_SDRAM -source $pll_out $dram_clk
 }
 set dram_ref [get_clocks DE25_JT_SDRAM]

@@ -81,12 +81,23 @@ while include_sources:
         include_sources.append((header, header_output))
 (dest / "ip").mkdir(exist_ok=True)
 copy2(target / "syn/ip/create_mister_hps.tcl", dest / "ip")
-clock_root = build_root / "modules/jtframe/target/de25/syn/pll"
-for folder in re.findall(r'^set_global_assignment -name QIP_FILE "([^"]+)/clock.qip"$',
-                         settings, re.MULTILINE):
-    profile = Path(folder).relative_to(clock_root)
-    copytree(target / "syn/pll" / profile, dest / "constraints/pll" / profile,
-             dirs_exist_ok=True)
+clock_root = build_root / "modules/jtframe/target/de25/hdl"
+clock_qip = re.compile(r'^set_global_assignment -name QIP_FILE "('
+                       + re.escape(str(clock_root)) + r'/pll[^"]*/pll\.qip)"$',
+                       re.MULTILINE)
+
+
+def copy_pll(match):
+    relative = Path(match[1]).relative_to(clock_root)
+    folder = dest / relative.parent
+    folder.mkdir(parents=True, exist_ok=True)
+    for source in (target / "hdl" / relative.parent).iterdir():
+        if source.is_file():
+            copy2(source, folder)
+    return f'set_global_assignment -name QIP_FILE "{relative.as_posix()}"'
+
+
+settings = clock_qip.sub(copy_pll, settings)
 (dest / "constraints").mkdir(exist_ok=True)
 for script in (target / "syn").glob("*.tcl"):
     copy2(script, dest / "constraints")

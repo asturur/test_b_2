@@ -1,8 +1,0 @@
-set_global_assignment -library "de25_game_pll" -name VERILOG_FILE [file join $::quartus(qip_path) "de25_game_pll.v"]
-set_instance_assignment -entity "de25_game_pll_system_pll_altera_iopll_2100_32wkdwq" -library "altera_iopll_2100" -name PLL_REFCLK_INPUT_TYPE NOT_BALANCED -to "*tennm_ph2_iopll"
-set_global_assignment -library "altera_iopll_2100" -name VERILOG_FILE [file join $::quartus(qip_path) "de25_game_pll_system_pll_altera_iopll_2100_32wkdwq.v"]
-set_instance_assignment -entity "de25_game_pll_system_pll_altera_iopll_2100_32wkdwq" -library "altera_iopll_2100" -name TCL_ENTITY_FILE [file join $::quartus(qip_path) "de25_game_pll_system_pll_altera_iopll_2100_32wkdwq_all_ip_params.tcl"]
-set_instance_assignment -entity "de25_game_pll_system_pll_altera_iopll_2100_32wkdwq" -library "altera_iopll_2100" -name TCL_ENTITY_FILE [file join $::quartus(qip_path) "de25_game_pll_system_pll_altera_iopll_2100_32wkdwq_parameters.tcl"]
-set_instance_assignment -entity "de25_game_pll_system_pll_altera_iopll_2100_32wkdwq" -library "altera_iopll_2100" -name SDC_ENTITY_FILE [file join $::quartus(qip_path) "de25_game_pll_system_pll_altera_iopll_2100_32wkdwq.sdc"] -no_sdc_promotion  -no_auto_inst_discovery  -read_during_post_syn_and_post_fit_timing_analysis
-set_instance_assignment -entity "de25_game_pll_system_pll_altera_iopll_2100_32wkdwq" -library "altera_iopll_2100" -name TCL_ENTITY_FILE [file join $::quartus(qip_path) "de25_game_pll_system_pll_altera_iopll_2100_32wkdwq_pin_map.tcl"]
-set_global_assignment -library "de25_game_pll_system_pll" -name VERILOG_FILE [file join $::quartus(qip_path) "de25_game_pll_system_pll.v"]

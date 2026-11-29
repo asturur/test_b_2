@@ -491,8 +491,15 @@ func make_clocks(target string) (mclk int) {
 			}
 		}
 		mclk = freq * 8
-		if target == "de25" && mclk != 48000000 && !(mclk == 56000000 && GetInt("JTFRAME_180SHIFT") != 0) {
-			Set("DE25_GAME_REF_HZ", strconv.Itoa(mclk))
+		if target == "de25" {
+			switch pll {
+			case "JTFRAME_PLL5369":
+				mclk = 42954545
+			case "JTFRAME_PLL7159":
+				mclk = 57272727
+			case "JTFRAME_PLL6144", "JTFRAME_PLL6293", "JTFRAME_PLL6671":
+				Set("DE25_GAME_REF_HZ", strconv.Itoa(mclk))
+			}
 		}
 		Set(pll, "") // define a macro with the PLL name
 	} else {

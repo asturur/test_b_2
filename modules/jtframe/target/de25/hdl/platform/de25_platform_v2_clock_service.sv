@@ -36,13 +36,13 @@ module de25_platform_v2_clock_service (
     wire profile_done;
     wire profile_error;
 
-    mister_pll infrastructure_pll (
-        .refclk_clk(clock0_50),
-        .reset_reset(reset),
-        .locked_export(platform_locked),
-        .outclk0_clk(clk_hps),
-        .outclk1_clk(clk_audio),
-        .outclk2_clk(clk_video)
+    de25_platform_pll infrastructure_pll (
+        .refclk(clock0_50),
+        .rst(reset),
+        .locked(platform_locked),
+        .outclk_0(clk_hps),
+        .outclk_1(clk_audio),
+        .outclk_2(clk_video)
     );
 
     de25_clock_frequency_monitor clock1_monitor (

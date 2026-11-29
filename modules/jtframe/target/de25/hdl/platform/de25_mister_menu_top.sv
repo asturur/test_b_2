@@ -207,13 +207,13 @@ module de25_mister_top (
         .si5332_fault(v2_si5332_fault)
     );
 `else
-    mister_pll platform_clocks (
-        .refclk_clk(CLOCK0_50),
-        .reset_reset(ninit_done | ~KEY[0]),
-        .locked_export(platform_locked),
-        .outclk0_clk(clk_hps),
-        .outclk1_clk(clk_audio),
-        .outclk2_clk(clk_aux)
+    de25_platform_pll platform_clocks (
+        .refclk(CLOCK0_50),
+        .rst(ninit_done | ~KEY[0]),
+        .locked(platform_locked),
+        .outclk_0(clk_hps),
+        .outclk_1(clk_audio),
+        .outclk_2(clk_aux)
     );
 `endif
 

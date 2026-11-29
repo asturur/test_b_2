@@ -37,41 +37,30 @@ The board sources come from MiSTer-DE25-Nano revision `4b2aef2cd3656099155e87fe2
 
 ## Game clocks
 
-The QSF resolves the effective JTFRAME clock macros into one game QIP and the
-fixed platform QIP in `syn/pll/`. Each QIP owns its synthesis wrappers, IOPLL
-primitive, generated constraint and parameter files. Standalone exports relocate
-both complete profiles under `constraints/pll/`. An unavailable combination or
-`JTFRAME_PLL_TUNE` stops project generation. Ordinary builds generate the HPS
-system only.
+The QSF resolves the effective JTFRAME clock macros into a game QIP in
+`hdl/pllNNNN/` and the fixed platform QIP in `hdl/pll_platform/`. Each
+`pll.v` instantiates the Agilex 5 IOPLL primitive directly. The QIP includes
+the associated timing constraints and parameter files. Standalone exports
+copy the selected PLL files beside the project. Normal builds use the checked-in
+PLL files and generate the HPS system. `JTFRAME_PLL_TUNE` stops project
+generation.
 
-| Family | MiSTer generated base (MHz) | MiSTer shifted base / doubled (ps) | DE25 base (MHz) | DE25 normal shift (ps) |
-|---|---:|---:|---:|---:|
-| pll5369 | 42.954545 | 0 / 5000 | 42.954544 | 5502 |
-| pll6000 (default) | 48 | 5555 / −5034 | 48 | 5512 |
-| pll6125 | — | — | 49 | 5501 |
-| pll6144 | 49.147727 | 5549 / −4971 | 49.152 | 5496 |
-| pll6293 | 50.347222 | 4965 / −5068 | 50.349600 | 5497 |
-| pll6671 | 53.365384 | 5495 / −4954 | 53.368 | 5499 |
-| pll7000 | 56 | 2232 / 4464 | 56 | 5501 |
-| pll7159 | 57.272727 | 1984 / 4960 | 57.272720 | 5500 |
+| Family | Game clock (MHz) | Reference | Normal SDRAM shift (ps) |
+|---|---:|---|---:|
+| pll5369 | 42.954545 | Fixed 50 MHz | 5489 |
+| pll6000 (default) | 48 | Fixed 50 MHz | 5512 |
+| pll6125 | 49 | Fixed 50 MHz | 5510 |
+| pll6144 | 49.152 | Si5332 | 5496 |
+| pll6293 | 50.349600 | Si5332 | 5497 |
+| pll6671 | 53.368 | Si5332 | 5499 |
+| pll7000 | 56 | Fixed 50 MHz | 5506 |
+| pll7159 | 57.272727 | Fixed 50 MHz | 5506 |
 
-The MiSTer columns come from the Cyclone V primitive parameters. JTFRAME's
-MiSTer software clock declarations for Pac-Land, OutRun and Volfied resolve
-to 49.153840, 50.318176 and 53.391632 MHz respectively. DE25 uses the actual
-Agilex output for its clock-dependent calculations. Its normal
-manifest has no selector for the existing pll5369 assets. The pll6125 setting
-appears in core configuration for SiDi128. DE25 frequencies come from the
-generated Agilex primitives. The DE25 board recipe requests a 5500 ps SDRAM
-offset. The table records the quantized shifts. The `_96` suffix doubles the
-SDRAM and system rates. The `_180` suffix uses a half-period SDRAM output from
-the IOPLL, equivalent to MiSTer's inverted DDR output.
-
-The 48 MHz profiles use CLOCK0_50, retaining the fitted board baseline. At
-56 MHz the fixed-reference Quartus trial produced exact 28/56/112 MHz outputs
-and a 5506 ps normal shift. The external profile produced 5501 ps and supplies
-the two normal-shift variants. Both 56 MHz half-period variants use CLOCK0_50.
-The other families use CLOCK1_50 from Si5332B OUT0. All four game outputs
-remain related to the forwarded SDRAM clock in TimeQuest.
+`JTFRAME_PLL` selects one folder per clock family. Each PLL provides SDRAM
+clocks at the base and doubled rates. `JTFRAME_SDRAM96` selects the doubled
+rate in HDL. `JTFRAME_180SHIFT` selects the corresponding half-period IOPLL
+output, the Agilex 5 equivalent of the clock MiSTer forwards through
+`altddio_out`. The normal shifts come from the board recipe's 5500 ps request.
 
 The platform uses its own fixed CLOCK0_50 IOPLL for the HPS bridge, stereo
 audio and scaled HDMI. Quartus generated 100000000, 24576271 and 25217391 Hz
@@ -170,11 +159,9 @@ the target's effective beta settings for both the MRA and the FPGA. The standalo
 export includes selected Verilog includes, memory initialization files and both
 FX68K microcode ROMs for cores using that CPU.
 
-The DE25 configuration audit exercised 95 core configurations. Fifteen standalone
-clock selections cover the eight active combinations plus fixture selections for
-the other prebuilt combinations. The longest release OSD string used 841 of
-1,024 bytes. Source selection, fitted timing and physical operation represent
-separate checks.
+The DE25 configuration audit exercised 95 core configurations. The PLL source
+selection check covers all eight families with each of the four SDRAM macro
+combinations. The longest release OSD string used 841 of 1,024 bytes.
 
 The platform still has digital differences from MiSTer. The scaled HDMI mode
 has fixed totals. Arbitrary HDMI mode programming, VRR, Linux indexed-framebuffer
