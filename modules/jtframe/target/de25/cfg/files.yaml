@@ -14,7 +14,7 @@ jtframe/target/de25:
     get: [ jtframe_mister_cartsave.v ]
   - when: [ JTFRAME_CRT480I ]
     get: [ jtframe_crt_480i.sv ]
-  - from: platform
+  - from: sys
     get:
       - adv7513_init.sv
       - de25_video_window.sv
@@ -27,12 +27,12 @@ jtframe/target/de25:
       - de25_mister_audio_v2.sv
       - de25_mister_ddram.sv
       - de25_mister_gp_bridge.sv
-      - de25_mister_menu_top.sv
+      - sys_top.sv
       - de25_mister_reset_control.sv
       - de25_platform_v2_clock_service.sv
       - de25_si5332_address_probe.sv
       - de25_si5332_service.sv
-  - from: platform
+  - from: sys
     when: [ DE25_GAME_REF_HZ ]
     get:
       - de25_si5332_out0.sv
@@ -54,9 +54,7 @@ jtframe/target/de25:
       - osd.v
       - scanlines.v
   - get:
-      - DE25_MISTER_MENU.sdc
-      - de25_platform_v2.sdc
-      - gng_sdram.sdc
+      - si5332.sdc
 jtframe:
   - from: keyboard
     when: [ JTFRAME_REGRESSION ]
