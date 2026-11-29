@@ -94,6 +94,6 @@ module si5332_startup_tb;
     end
 endmodule
 
-module mister_pll(input refclk_clk,reset_reset, output locked_export,outclk0_clk,outclk1_clk,outclk2_clk);
-    assign {locked_export,outclk0_clk,outclk1_clk,outclk2_clk}={~reset_reset,{3{refclk_clk}}};
+module de25_platform_pll(input refclk,rst, output locked,outclk_0,outclk_1,outclk_2);
+    assign {locked,outclk_0,outclk_1,outclk_2}={~rst,{3{refclk}}};
 endmodule

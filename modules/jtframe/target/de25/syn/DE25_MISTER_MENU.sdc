@@ -55,10 +55,8 @@ set de25_jtag_clock \
 # the asynchronous groups below are evaluated.
 foreach_in_collection assignment [get_all_global_assignments -name QIP_FILE] {
     set qip [lindex $assignment 2]
-    if {[file tail $qip] eq "clock.qip"} {
-        set pll_sdcs [glob [file join [file dirname $qip] *.sdc]]
-        if {[llength $pll_sdcs] != 1} { error "Expected one IOPLL constraint beside $qip" }
-        source [lindex $pll_sdcs 0]
+    if {[file tail $qip] eq "pll.qip"} {
+        source [file join [file dirname $qip] pll.sdc]
     }
 }
 
@@ -66,7 +64,7 @@ foreach_in_collection assignment [get_all_global_assignments -name QIP_FILE] {
 # clock groups are assembled, keeping every game output and the SDRAM pin
 # clock in one related domain, separate from the platform infrastructure PLL.
 set de25_jt_clocks [get_clocks -nowarn {
-    core|game_clocks|system_pll|system_pll_outclk*
+    core|game_clocks_outclk*
 }]
 if {[get_collection_size $de25_jt_clocks] > 0} {
     source [file join [file dirname [info script]] gng_sdram.sdc]
@@ -80,8 +78,8 @@ set native_index 0
 foreach_in_collection assignment [get_all_global_assignments -name VERILOG_MACRO] {
     if {[string match "JTFRAME_SDRAM96=*" [lindex $assignment 2]]} { set native_index 3 }
 }
-set platform_root {platform_clocks|infrastructure_pll|system_pll|system_pll_outclk}
-set native_master [get_clocks "core|game_clocks|system_pll|system_pll_outclk$native_index"]
+set platform_root {platform_clocks|infrastructure_pll_outclk}
+set native_master [get_clocks "core|game_clocks_outclk$native_index"]
 set scaled_master [get_clocks "${platform_root}2"]
 set hdmi_pin [get_ports HDMI_TX_CLK]
 set hdmi_bus [get_ports {HDMI_TX_D[*] HDMI_TX_DE HDMI_TX_HS HDMI_TX_VS}]

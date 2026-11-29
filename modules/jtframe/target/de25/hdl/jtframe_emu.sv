@@ -229,7 +229,8 @@ wire [1:0] dial_x, dial_y;
 
 ////////////////////   CLOCKS   ///////////////////
 
-wire clk_sys, clk_rom, clk96, clk48, clk48sh, clk24;
+wire clk_sys, clk_rom, clk96, clk48, clk24;
+wire clk48sh, clk96sh, clk48inv, clk96inv;
 wire game_rst, game_service, game_tilt, rst, rst_n;
 wire clk_pico;
 wire pxl2_cen, pxl_cen;
@@ -261,17 +262,20 @@ always @(posedge CLK_50M or negedge GAME_REF_READY)
 assign GAME_PLL_LOCKED = pll_locked;
 `endif
 de25_game_pll game_clocks (
-    .refclk_clk    ( CLK_50M ),
+    .refclk   ( CLK_50M ),
 `ifdef DE25_GAME_REF_HZ
-    .reset_reset   ( ref_reset[1] ),
+    .rst      ( ref_reset[1] ),
 `else
-    .reset_reset   ( 1'b0 ),
+    .rst      ( 1'b0 ),
 `endif
-    .locked_export ( pll_locked_raw ),
-    .outclk0_clk   ( clk48 ),
-    .outclk1_clk   ( clk48sh ),
-    .outclk2_clk   ( clk24 ),
-    .outclk3_clk   ( clk96 )
+    .locked   ( pll_locked_raw ),
+    .outclk_0 ( clk48 ),
+    .outclk_1 ( clk48sh ),
+    .outclk_2 ( clk24 ),
+    .outclk_3 ( clk96 ),
+    .outclk_4 ( clk96sh ),
+    .outclk_5 ( clk48inv ),
+    .outclk_6 ( clk96inv )
 );
 
 jtframe_rst_sync u_reset96(
@@ -302,7 +306,11 @@ jtframe_rst_sync u_reset24(
 
 assign clk_pico = clk48;
 
-assign SDRAM_CLK = clk48sh;
+`ifdef JTFRAME_SDRAM96
+    assign SDRAM_CLK = `JTFRAME_180SHIFT == 0 ? clk96sh : clk96inv;
+`else
+    assign SDRAM_CLK = `JTFRAME_180SHIFT == 0 ? clk48sh : clk48inv;
+`endif
 
 wire [63:0] status;
 wire [ 1:0] buttons;

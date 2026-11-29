@@ -25,17 +25,16 @@ source "{{ env "JTFRAME" }}/target/de25/syn/de25_mister_hps_partition.tcl"
 {{- if not (regexMatch "^jtframe_pll[0-9]{4}$" $family) }}{{ fail (printf "Invalid DE25 JTFRAME_PLL %s" $family) }}{{ end }}
 {{- if .Macros.JTFRAME_PLL_TUNE }}{{ fail "DE25 has no runtime game PLL reconfiguration" }}{{ end }}
 {{- $profile := trimPrefix "jtframe_" $family }}
-{{- if .Macros.JTFRAME_SDRAM96 }}{{ $profile = printf "%s_96" $profile }}{{ end }}
-{{- if ne (default "0" .Macros.JTFRAME_180SHIFT) "0" }}{{ $profile = printf "%s_180" $profile }}{{ end }}
 {{- $base := int64 .Macros.JTFRAME_MCLK }}
 {{- if .Macros.JTFRAME_SDRAM96 }}{{ $base = div $base 2 }}{{ end }}
-{{- $external := not (or (eq $family "jtframe_pll6000") (and (eq $family "jtframe_pll7000") (hasSuffix "_180" $profile))) }}
+{{- $external := has $profile (list "pll6144" "pll6293" "pll6671") }}
 {{- if or (and $external (ne (int64 .Macros.DE25_GAME_REF_HZ) $base)) (and (not $external) (index .Macros "DE25_GAME_REF_HZ")) }}{{ fail (printf "Incompatible DE25_GAME_REF_HZ for checked-in profile %s" $profile) }}{{ end }}
-{{- $clocks := printf "%s/target/de25/syn/pll" (env "JTFRAME") }}
-{{- $game := printf "%s/%s/clock.qip" $clocks $profile }}
+{{- $hdl := printf "%s/target/de25/hdl" (env "JTFRAME") }}
+{{- $game := printf "%s/%s/pll.qip" $hdl $profile }}
+{{- $platform := printf "%s/pll_platform/pll.qip" $hdl }}
 {{- if not (isFile $game) }}{{ fail (printf "Missing prebuilt DE25 PLL profile %s" $game) }}{{ end }}
-{{- if not (isFile (printf "%s/platform/clock.qip" $clocks)) }}{{ fail "Missing prebuilt DE25 infrastructure/audio/HDMI PLL" }}{{ end }}
-set_global_assignment -name QIP_FILE "{{ $clocks }}/platform/clock.qip"
+{{- if not (isFile $platform) }}{{ fail "Missing prebuilt DE25 infrastructure/audio/HDMI PLL" }}{{ end }}
+set_global_assignment -name QIP_FILE "{{ $platform }}"
 set_global_assignment -name QIP_FILE "{{ $game }}"
 
 # Platform Designer still provides the board HPS system.
