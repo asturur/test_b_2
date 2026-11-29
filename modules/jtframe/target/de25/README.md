@@ -14,7 +14,24 @@ To make a standalone copy, run this from the repository root:
 modules/jtframe/target/de25/copy-project.py gng
 ```
 
-The folder to zip is `release/jtgng-de25/`. Open `jtgng.qpf` inside it.
+The standalone source directory is `release/jtgng-de25/`. It contains the
+selected clocks, sources, project settings, HPS recipe and packaging tools.
+On a machine with the licensed board inputs, prepare the HPS IP once from
+inside the exported directory before opening the QPF or invoking Quartus.
+The example uses GNG. Substitute the exported QPF stem for other cores.
+
+```sh
+export DE25_HPS_PARTITION_MODE=reuse
+export DE25_HPS_PARTITION_QDB="$DE25_PLATFORM_INPUTS/de25_mister_hps_fdcd_synth.qdb"
+export DE25_EXPECTED_HPS_IO_HASH_FILE="$DE25_PLATFORM_INPUTS/menu_v2.rbf.hps-io-hash"
+cp -a "$DE25_GHRD" ip/terasic-ghrd
+(cd ip && qsys-generate --upgrade-ip-cores terasic-ghrd/peripheral_subsys/ip/peripheral_subsys/sysid.ip)
+(cd ip && qsys-script --quartus-project=../jtgng --rev=jtgng --script=create_mister_hps.tcl)
+quartus_ipgenerate jtgng -c jtgng --parallel=off --run_default_mode_op
+```
+
+Use an absolute path for each board-input directory. The exported `scripts/`
+contains the same timing gate and HPS-first converter used by the normal runner.
 
 The board sources come from MiSTer-DE25-Nano revision `4b2aef2cd3656099155e87fe2468ae80a3db83de`. The `platform/de25_mister_menu_top.sv` file defines the active top, `de25_mister_top`. It instantiates the JTFRAME `emu` on the shared framework's 46-bit HPS bus. The standalone copy’s `sys/` contains the DE25 target’s local MiSTer framework sources. The manifest selects the framework modules used by the persona. The OSD incorporates the platform's Menu patches 0006, 0007 and 0009 through 0011. The clocked HQ2x output is declared as a register.
 
@@ -38,7 +55,10 @@ system only.
 | pll7000 | 56 | 2232 / 4464 | 56 | 5501 |
 | pll7159 | 57.272727 | 1984 / 4960 | 57.272720 | 5500 |
 
-The MiSTer columns come from the Cyclone V primitive parameters. Its normal
+The MiSTer columns come from the Cyclone V primitive parameters. JTFRAME's
+MiSTer software clock declarations for Pac-Land, OutRun and Volfied resolve
+to 49.153840, 50.318176 and 53.391632 MHz respectively. DE25 uses the actual
+Agilex output for its clock-dependent calculations. Its normal
 manifest has no selector for the existing pll5369 assets. The pll6125 setting
 appears in core configuration for SiDi128. DE25 frequencies come from the
 generated Agilex primitives. The DE25 board recipe requests a 5500 ps SDRAM
@@ -130,8 +150,17 @@ aspect window and composites the HDMI OSD after scaling. The scaler test uses
 the target's VHDL and a burst-memory model. One output frame contains 288,000
 source pixels and 19,200 border pixels in its 640×480 active area.
 
+The HPS file-I/O test reads all 1,024 OSD bytes, sends MRA mod, volume
+and DIP bytes and compares the direct and DDR-backed download streams with
+the same 13-byte ROM. Main gives the byte length of a DDR-backed transfer
+without sending data words. The file-I/O receiver advances the final address
+only if it received a data word. The warm-reset test checks the idle HPS
+acknowledgement from FPGA power-up and its three-clock delay on a live request.
+
 The tests also cover host framebuffer descriptors, polyphase coefficients,
-48/96 kHz stereo serialization, attenuation, filter programming, resolution
+scaled shadowmask processing and framebuffer bypass, 48/96 kHz stereo
+serialization, the ADV7513 I²C register writes on both rate transitions,
+attenuation, filter programming, resolution
 queries, synchronized reset release and seven Si5332 startup cases. The physical
 transmitter, clock source, SDRAM and HPS software are outside those simulations.
 

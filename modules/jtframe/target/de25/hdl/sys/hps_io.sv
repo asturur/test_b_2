@@ -689,7 +689,8 @@ always@(posedge clk_sys) begin : fio_block
 										req_io <= (io_din[7:0] == 8'hAA) ? 2'b10 : 2'b01;
 									end
 									else begin
-										if(ioctl_download) ioctl_addr <= ioctl_addr + (WIDE ? 2'd2 : 2'd1);
+										// A DDR-backed transfer supplies its byte length as the start address.
+										if(ioctl_download && !skip_add) ioctl_addr <= ioctl_addr + (WIDE ? 2'd2 : 2'd1);
 										ioctl_download <= 0;
 										ioctl_upload <= 0;
 									end
