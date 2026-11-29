@@ -12,15 +12,17 @@ set f [open [lindex $qsf_files 0]]
 set settings [read $f]
 close $f
 set ref_mhz 50.0
-set base_mhz 48.0
 if {[regexp {VERILOG_MACRO "DE25_GAME_REF_HZ=([0-9]+)"} $settings -> hz]} {
     set ref_mhz [expr {$hz / 1.0e6}]
-    set base_mhz $ref_mhz
 }
 if {![regexp {VERILOG_MACRO "JTFRAME_MCLK=([0-9]+)"} $settings -> master_hz]} {
     error "Missing JTFRAME_MCLK in generated core QSF"
 }
 set ram_mhz [expr {$master_hz / 1.0e6}]
+set base_mhz $ram_mhz
+if {[regexp {VERILOG_MACRO "JTFRAME_SDRAM96(=[^"]*)?"} $settings]} {
+    set base_mhz [expr {$ram_mhz / 2.0}]
+}
 set ram_shift_ps 5500.0
 if {[regexp {VERILOG_MACRO "JTFRAME_180SHIFT=([0-9]+)"} $settings -> inverted] && $inverted} {
     set ram_shift_ps [expr {500000.0 / $ram_mhz}]

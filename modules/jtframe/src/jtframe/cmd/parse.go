@@ -48,6 +48,10 @@ func init() {
 
 var funcMap = template.FuncMap{
 	"env": os.Getenv,
+	"isFile": func(path string) bool {
+		info, err := os.Stat(path)
+		return err == nil && info.Mode().IsRegular()
+	},
 }
 
 func parse_txt(corename, tpath, newdef string) ([]byte, error) {
