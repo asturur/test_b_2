@@ -98,9 +98,13 @@ def copy_pll(match):
 
 
 settings = clock_qip.sub(copy_pll, settings)
+(dest / "sys").mkdir(exist_ok=True)
+for name in ("sys.tcl", "sys_top.sdc"):
+    copy2(target / "hdl/sys" / name, dest / "sys")
 (dest / "constraints").mkdir(exist_ok=True)
 for script in (target / "syn").glob("*.tcl"):
     copy2(script, dest / "constraints")
+copy2(target / "syn/sdram_clk.sdc", dest / "constraints")
 (dest / "include").mkdir(exist_ok=True)
 for pattern in ("*.inc", "*.vh", "jtframe_game_instance.v"):
     for header in (root / "modules/jtframe/hdl/inc").glob(pattern):
@@ -116,6 +120,7 @@ for pattern in ("*.hex", "*.bin", "*.mem", "*.inc", "*.vh", "*.svh", "*.uc"):
 
 frame = build_root / "modules/jtframe"
 settings = settings.replace(f'"{frame}/hdl/inc"', '"include"')
+settings = settings.replace(f'"{frame}/target/de25/hdl/sys/', '"sys/')
 settings = settings.replace(f'"{frame}/target/de25/syn/', '"constraints/')
 settings = settings.replace(f'"{build_root}/cores/{args.core}/hdl"', f'"src/cores/{args.core}/hdl"')
 (dest / "files.qip").write_text("\n".join(assignments) + "\n")
