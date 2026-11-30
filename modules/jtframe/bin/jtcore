@@ -141,7 +141,7 @@ fi
 
 # Check Quartus path
 case $TARGET in
-    de25) ;; # Only generate the source project
+    de25) ;; # Use the Quartus Pro tools on PATH when board inputs are supplied.
     mist) # MiST can only be compiled on Quartus 13, which is slower on systems with many CPU cores
         if ! (which quartus_sh|grep 13 -q); then
             PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:.
@@ -198,7 +198,7 @@ fi
 
 ################ compilation
 if [ $SKIP_COMPILE = FALSE ]; then
-    if [ $TARGET != de25 ] && ! which quartus_sh>/dev/null; then
+    if [[ "$TARGET" != de25 || -n "${DE25_PLATFORM_INPUTS:-}" ]] && ! which quartus_sh>/dev/null; then
         echo -e "${rBG}ERROR:${NC}${wBG} cannot find quartus_sh in the path. Please add the correct path${NC}"
         echo -e "      ${wBG} to the PATH environment variable${NC}"
         exit 1
@@ -271,7 +271,7 @@ if [ $SKIP_COMPILE = FALSE ]; then
             if grep -q '/fx68k/hdl/fx68k.sv$' files.qip; then
                 ln -srf "$MODULES/fx68k/hdl/microrom.mem" "$MODULES/fx68k/hdl/nanorom.mem" . || exit 1
             fi
-            exit 0
+            if [[ -z "${DE25_PLATFORM_INPUTS:-}" ]]; then exit 0; fi
         fi
         # Compilation
         if ! compile_quartus; then
@@ -284,14 +284,20 @@ if [ $SKIP_COMPILE = FALSE ]; then
         else
             RPTPATH=.
         fi
-        (grep "SDRAM_.* is stuck" $RPTPATH/$corename.map.rpt | grep "SDRAM_[^\"]*" -o > $RPTPATH/sdram_stuck.rpt) || true
+        MAP_RPT=$RPTPATH/$corename.map.rpt
+        LATCH_RPT=$RPTPATH/jt$PRJ.map.rpt
+        if [[ "$TARGET" = de25 ]]; then
+            MAP_RPT=$RPTPATH/$corename.syn.rpt
+            LATCH_RPT=$MAP_RPT
+        fi
+        (grep "SDRAM_.* is stuck" "$MAP_RPT" | grep "SDRAM_[^\"]*" -o > $RPTPATH/sdram_stuck.rpt) || true
         gawk -f $JTFRAME/bin/jtioreg.awk $RPTPATH/$corename.fit.rpt > $RPTPATH/sdram_io.rpt
         cat $RPTPATH/sdram_stuck.rpt $RPTPATH/sdram_io.rpt | sort | uniq --unique > sdram_badio.rpt
         if [ -s sdram_badio.rpt ]; then
             echo -e "${yBG}WARNING:${NC}${wBG} some SDRAM signals are not IO registers${NC}"
             cat sdram_badio.rpt
         fi
-        if grep "inferring latch" $RPTPATH/jt$PRJ.map.rpt; then
+        if grep "inferring latch" "$LATCH_RPT"; then
             echo "Warning: latch inferred"
         fi
         # Report FPGA usage
@@ -346,10 +352,28 @@ if [ $SKIP_COMPILE = FALSE ]; then
             fi
         fi
         report_sdc_problems "$RPTPATH"
+        if [[ "$TARGET" = de25 ]]; then
+            de25_scripts=$JTFRAME/target/de25/scripts
+            "$de25_scripts/check-timing-summary.sh" "$RPTPATH/$corename.sta.summary" "$STA_LOG"
+            case $? in
+                0) ;;
+                1) FAIL=1 ;;
+                *) echo "ERROR: Invalid DE25 timing report"; exit 1 ;;
+            esac
+            if [[ "$FAIL" = 0 ]]; then
+                de25_inputs=$(cd "$JTROOT" && cd -- "$DE25_PLATFORM_INPUTS" && pwd) || exit 1
+                "$de25_scripts/make-hps-first-rbf.sh" "$OUTPUTDIR/$corename.sof" \
+                    "$OUTPUTDIR/$corename.rbf" "$de25_inputs/u-boot-spl-dtb.hex" || {
+                        echo "ERROR: DE25 HPS-first RBF conversion failed"
+                        exit 1
+                    }
+            fi
+        fi
         if [ "$FAIL" = 0 ]; then
             echo PASS
         else
             echo FAIL
+            if [[ "$TARGET" = de25 ]]; then exit "$FAIL"; fi
         fi
     else
         # Simulation
@@ -380,7 +404,7 @@ if [ $SEED != 1 ]; then
 fi
 
 # Do not use [[ ]] in this if statement !!
-if is_mister_family || test $TARGET = neptuno; then
+if is_mister_family || test $TARGET = neptuno || test $TARGET = de25; then
     echo $TARGET
     RBF=$BUILDDIR/$OUTPUTDIR/$corename.rbf
 else
@@ -416,6 +440,9 @@ if [[ "$FAIL" = 0  && "$NOCOPY" = 0 ]]; then
     BINRBF=$BINFOLDER/$corename.$EXT
     mkdir -p $(dirname $BINRBF)
     cp -v $RBF $BINRBF || exit 1
+    if [[ "$TARGET" = de25 ]]; then
+        cp -v "$RBF.hps-io-hash" "$RBF.sha256" "$BINFOLDER/" || exit 1
+    fi
     if [ ! -z "$JTBIN2SD" ]; then jtbin2sd $JTBIN2SD; fi
 elif [ ! -z "$VERBOSE" ]; then
     echo "Skipping copy to release"

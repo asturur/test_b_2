@@ -80,7 +80,8 @@ while include_sources:
         copy2(header, header_output)
         include_sources.append((header, header_output))
 (dest / "ip").mkdir(exist_ok=True)
-copy2(target / "syn/ip/create_mister_hps.tcl", dest / "ip")
+for name in ("create_mister_hps.tcl", "hps_inputs.tcl", "prepare_hps.tcl"):
+    copy2(target / "syn/ip" / name, dest / "ip")
 clock_root = build_root / "modules/jtframe/target/de25/hdl"
 clock_qip = re.compile(r'^set_global_assignment -name QIP_FILE "('
                        + re.escape(str(clock_root)) + r'/pll[^"]*/pll\.qip)"$',
@@ -121,6 +122,8 @@ for pattern in ("*.hex", "*.bin", "*.mem", "*.inc", "*.vh", "*.svh", "*.uc"):
 frame = build_root / "modules/jtframe"
 settings = settings.replace(f'"{frame}/hdl/inc"', '"include"')
 settings = settings.replace(f'"{frame}/target/de25/hdl/sys/', '"sys/')
+settings = settings.replace(f'"{frame}/target/de25/syn/ip/', '"ip/')
+settings = settings.replace(f'"quartus_sh:{frame}/target/de25/syn/ip/', '"quartus_sh:ip/')
 settings = settings.replace(f'"{frame}/target/de25/syn/', '"constraints/')
 settings = settings.replace(f'"{build_root}/cores/{args.core}/hdl"', f'"src/cores/{args.core}/hdl"')
 (dest / "files.qip").write_text("\n".join(assignments) + "\n")
