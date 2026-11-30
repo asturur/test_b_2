@@ -252,11 +252,6 @@ ENTITY ascal IS
 		avl_read           : OUT   std_logic;
 		avl_byteenable     : OUT   std_logic_vector(N_DW/8-1 DOWNTO 0);
 
-		-- Optional live instrumentation for platform bring-up. These ports do
-		-- not participate in scaler control or datapath behavior.
-		debug_state0       : OUT   unsigned(31 DOWNTO 0);
-		debug_state1       : OUT   unsigned(31 DOWNTO 0);
-
 		------------------------------------
 		reset_na           : IN    std_logic
 		);
@@ -1159,23 +1154,6 @@ ARCHITECTURE rtl OF ascal IS
 		RETURN v;
 	END FUNCTION;
 BEGIN
-	debug_state0(11 DOWNTO 0)<=to_unsigned(o_ivsize,12);
-	debug_state0(23 DOWNTO 12)<=to_unsigned(i_vrsize,12);
-	debug_state0(25 DOWNTO 24)<=to_unsigned(o_readlev,2);
-	debug_state0(27 DOWNTO 26)<=to_unsigned(o_copylev,2);
-	debug_state0(29 DOWNTO 28)<=to_unsigned(o_fload,2);
-	debug_state0(30)<=o_vpe;
-	debug_state0(31)<=to_std_logic(o_vcarrym);
-
-	debug_state1(11 DOWNTO 0)<=to_unsigned(o_vcpt_pre,12);
-	debug_state1(23 DOWNTO 12)<=o_vacpt;
-	debug_state1(25 DOWNTO 24)<=to_unsigned(enum_o_state'pos(o_state),2);
-	debug_state1(27 DOWNTO 26)<=to_unsigned(enum_o_copy'pos(o_copy),2);
-	debug_state1(28)<=o_readdataack;
-	debug_state1(29)<=o_readack;
-	debug_state1(30)<=o_adrsb;
-	debug_state1(31)<=o_adrsa;
-
 	-----------------------------------------------------------------------------
 	i_reset_na<='0'   WHEN reset_na='0' ELSE '1' WHEN rising_edge(i_clk);
 	o_reset_na<='0'   WHEN reset_na='0' ELSE '1' WHEN rising_edge(o_clk);

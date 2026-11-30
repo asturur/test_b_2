@@ -121,27 +121,9 @@ module de25_mister_top (
     wire v2_si5332_fault;
     wire v2_external_clocks_ready;
 `endif
-`ifdef DE25_PC110_CORE
-    logic [23:0] clock1_frequency_khz;
-    logic [23:0] clock2_frequency_khz;
-    logic clock1_sample_toggle;
-    logic clock2_sample_toggle;
-    wire pc110_clk_sys;
-    wire pc110_clk_uart1;
-    wire pc110_clk_mpu;
-    wire pc110_clk_uart2;
-    wire pc110_clk_vga;
-    wire pc110_clk_scanout;
-    wire pc110_core_locked;
-`endif
 
     // HPS reset is masked until Main has taken ownership of core reset. This
     // permits a JTAG-loaded Menu to run while the board has no bootable SD.
-`ifdef DE25_PC110_CORE
-    wire all_platform_locked = platform_locked & pc110_core_locked;
-`else
-    wire all_platform_locked = platform_locked;
-`endif
 `ifdef DE25_HPS_RESET_V1_REPRO
 `define DE25_HPS_RESET_V1_ACTIVE
 `endif
@@ -151,13 +133,13 @@ module de25_mister_top (
 `ifdef DE25_HPS_RESET_V1_ACTIVE
     // Reproduce the first C600 migration fit so its HPS-facing implementation
     // can be recovered before applying the forced acknowledgement incrementally.
-    wire fabric_reset_request = ninit_done | ~KEY[0] | ~all_platform_locked |
+    wire fabric_reset_request = ninit_done | ~KEY[0] | ~platform_locked |
         hps_warm_reset_pending;
 `else
     // The pending handshake resets HPS-facing soft logic before acknowledgement.
     // The HPS then asserts h2f_reset while completing its warm reset, so keep
     // every fabric domain held until both phases have ended.
-    wire fabric_reset_request = ninit_done | ~KEY[0] | ~all_platform_locked |
+    wire fabric_reset_request = ninit_done | ~KEY[0] | ~platform_locked |
         hps_warm_reset_pending | h2f_reset;
 `endif
     // Keep the HPS Qsys fabric alive even if a core-specific PLL has not
@@ -217,19 +199,6 @@ module de25_mister_top (
     );
 `endif
 
-`ifdef DE25_PC110_CORE
-    de25_pc110_core_clocks pc110_clocks (
-        .refclk(CLOCK0_50),
-        .reset(ninit_done | ~KEY[0]),
-        .clk_sys(pc110_clk_sys),
-        .clk_uart1(pc110_clk_uart1),
-        .clk_mpu(pc110_clk_mpu),
-        .clk_uart2(pc110_clk_uart2),
-        .clk_vga(pc110_clk_vga),
-        .clk_scanout(pc110_clk_scanout),
-        .locked(pc110_core_locked)
-    );
-`endif
 
     wire [31:0] hps_gp_out;
     wire [31:0] hps_gp_in;
@@ -245,40 +214,6 @@ module de25_mister_top (
     wire shell_osd_status, scaled_osd_status, native_osd_status;
     wire [1:0] core_reset_state;
 
-`ifdef DE25_PC110_CORE
-    de25_clock_frequency_monitor clock1_monitor (
-        .ref_clk(CLOCK0_50),
-        .reset_n(~fabric_reset_request),
-        .measured_clk(CLOCK1_50),
-        .count_khz(clock1_frequency_khz),
-        .sample_toggle(clock1_sample_toggle)
-    );
-
-    de25_clock_frequency_monitor clock2_monitor (
-        .ref_clk(CLOCK0_50),
-        .reset_n(~fabric_reset_request),
-        .measured_clk(CLOCK2_50),
-        .count_khz(clock2_frequency_khz),
-        .sample_toggle(clock2_sample_toggle)
-    );
-
-`ifdef DE25_SI5332_ADDRESS_PROBE
-    wire [31:0] si5332_probe_status;
-    de25_si5332_address_probe si5332_address_probe (
-        .clk(CLOCK0_50),
-        .reset_n(~ninit_done & KEY[0]),
-        .scl(SI5332_SCL),
-        .sda(SI5332_SDA),
-        .status(si5332_probe_status)
-    );
-`endif
-`endif
-`ifdef DE25_AO486_CORE
-`ifdef DE25_PLL_DIAGNOSTIC
-    logic [5:0] ao486_ddr_diagnostic;
-    wire  [5:0] ao486_scaler_diagnostic;
-`endif
-`endif
 `ifdef DE25_PLL_DIAGNOSTIC
 `ifdef DE25_PLATFORM_V2
     logic [5:0] v2_platform_diagnostic;
@@ -312,217 +247,6 @@ module de25_mister_top (
         endcase
     end
     wire [5:0] gp_diagnostic = v2_platform_diagnostic;
-`elsif DE25_AO486_CORE
-    logic [5:0] ao486_user_meta = 6'd0;
-    logic [5:0] ao486_user_sync = 6'd0;
-    wire [31:0] ao486_execution_eip = core.system.ao486.eip;
-    wire [63:0] ao486_execution_cs_cache = core.system.ao486.cs_cache;
-    wire [31:0] ao486_execution_cs_base = {
-        ao486_execution_cs_cache[63:56], ao486_execution_cs_cache[39:16]
-    };
-    wire [31:0] ao486_execution_linear =
-        ao486_execution_cs_base + ao486_execution_eip;
-    logic [5:0] ao486_eip_chunk;
-
-    always_ff @(posedge clk_hps) begin
-        ao486_user_meta <= core_user_out[5:0];
-        ao486_user_sync <= ao486_user_meta;
-    end
-
-    // Main can be stopped temporarily and the low three GPO bits used as a
-    // read-only diagnostic page selector. Six pages expose all 32 bits of the
-    // live CS-base-plus-EIP address, letting the HPS identify a BIOS loop.
-    always_comb begin
-        case (gp_out_sync[2:0])
-            3'd0: ao486_eip_chunk = ao486_execution_linear[5:0];
-            3'd1: ao486_eip_chunk = ao486_execution_linear[11:6];
-            3'd2: ao486_eip_chunk = ao486_execution_linear[17:12];
-            3'd3: ao486_eip_chunk = ao486_execution_linear[23:18];
-            3'd4: ao486_eip_chunk = ao486_execution_linear[29:24];
-            3'd5: ao486_eip_chunk = {4'd0, ao486_execution_linear[31:30]};
-            3'd6: ao486_eip_chunk = ao486_ddr_diagnostic;
-            default: ao486_eip_chunk = ao486_user_sync;
-        endcase
-    end
-    wire [5:0] gp_diagnostic = ao486_eip_chunk;
-`elsif DE25_PC110_CORE
-    wire  [5:0] pc110_scaler_diagnostic;
-    wire  [5:0] pc110_scaler_data_diagnostic;
-    logic [27:0] pc110_scaler_first_read_address = 28'd0;
-    logic [27:0] pc110_scaler_min_read_address = {28{1'b1}};
-    logic [27:0] pc110_scaler_max_read_address = 28'd0;
-    logic [27:0] pc110_scaler_last_read_address = 28'd0;
-    logic        pc110_scaler_read_address_seen = 1'b0;
-    logic        pc110_scaler_read_address_changed = 1'b0;
-    logic  [7:0] pc110_scaler_read_burstcount = 8'd0;
-    logic [127:0] pc110_scaler_first_response0 = 128'd0;
-    logic [127:0] pc110_scaler_first_response1 = 128'd0;
-    logic [127:0] pc110_scaler_first_response2 = 128'd0;
-    logic [127:0] pc110_scaler_first_response3 = 128'd0;
-    logic [127:0] pc110_scaler_selected_response;
-    logic [31:0] pc110_scaler_address_diagnostic_word;
-    wire  [31:0] pc110_scaler_debug_state0;
-    wire  [31:0] pc110_scaler_debug_state1;
-    wire [31:0] pc110_execution_eip = core.system.ao486.eip;
-    wire [63:0] pc110_execution_cs_cache = core.system.ao486.cs_cache;
-    wire [31:0] pc110_execution_cs_base = {
-        pc110_execution_cs_cache[63:56], pc110_execution_cs_cache[39:16]
-    };
-    wire [31:0] pc110_execution_linear =
-        pc110_execution_cs_base + pc110_execution_eip;
-    logic [5:0] pc110_execution_diagnostic;
-    logic [5:0] pc110_ddr_diagnostic = 6'd0;
-    logic [5:0] pc110_clock_diagnostic;
-
-    always_comb begin
-        case (gp_out_sync[2:0])
-            3'd0: pc110_clock_diagnostic = gp_out_sync[22] ?
-                clock2_frequency_khz[5:0] : clock1_frequency_khz[5:0];
-            3'd1: pc110_clock_diagnostic = gp_out_sync[22] ?
-                clock2_frequency_khz[11:6] : clock1_frequency_khz[11:6];
-            3'd2: pc110_clock_diagnostic = gp_out_sync[22] ?
-                clock2_frequency_khz[17:12] : clock1_frequency_khz[17:12];
-            3'd3: pc110_clock_diagnostic = gp_out_sync[22] ?
-                clock2_frequency_khz[23:18] : clock1_frequency_khz[23:18];
-            3'd4: pc110_clock_diagnostic = {
-                4'd0,
-                gp_out_sync[22] ? clock2_sample_toggle :
-                                  clock1_sample_toggle,
-                gp_out_sync[22]
-            };
-            default: pc110_clock_diagnostic = 6'd0;
-        endcase
-    end
-
-    // With Main stopped, the HPS may retain reset-release state 2 in GPO
-    // bits 31:30 and use bits 2:0 as a read-only page selector. Pages 0-5
-    // expose CS-base-plus-EIP. Page 6 identifies every PC110 reset source,
-    // Page 7 reports whether the CPU issued a DDR read, whether data returned,
-    // whether the PC110 reset-vector beat returned intact, and a response
-    // count. GPO bit 23, when bit 24 is clear, selects the auxiliary
-    // board-clock counter. Bit 22 selects CLOCK1_50 or CLOCK2_50 and bits 2:0
-    // select a six-bit result page. Other unused high GPO bits provide
-    // diagnostics independently of the low 16-bit user-I/O data word: bit 27
-    // selects the configuration-ROM
-    // byte, bit 28 selects its read counter, and bit 29 selects the live
-    // user-I/O select/strobe state plus four synchronized selector bits. The
-    // GP bridge itself is clocked by
-    // the private 30 MHz domain, so a readable page already proves that clock
-    // is advancing.
-
-    always_comb begin
-        pc110_scaler_selected_response = pc110_scaler_first_response0;
-        pc110_scaler_address_diagnostic_word =
-            {4'd0, pc110_scaler_first_read_address};
-        if (gp_out_sync[23] && !gp_out_sync[24]) begin
-            pc110_execution_diagnostic = pc110_clock_diagnostic;
-        end else if (gp_out_sync[24]) begin
-            if (gp_out_sync[25]) begin
-                case (gp_out_sync[23:22])
-                    2'd0: pc110_scaler_selected_response =
-                        pc110_scaler_first_response0;
-                    2'd1: pc110_scaler_selected_response =
-                        pc110_scaler_first_response1;
-                    2'd2: pc110_scaler_selected_response =
-                        pc110_scaler_first_response2;
-                    default: pc110_scaler_selected_response =
-                        pc110_scaler_first_response3;
-                endcase
-                case (gp_out_sync[21:20])
-                    2'd0: pc110_scaler_address_diagnostic_word =
-                        pc110_scaler_selected_response[31:0];
-                    2'd1: pc110_scaler_address_diagnostic_word =
-                        pc110_scaler_selected_response[63:32];
-                    2'd2: pc110_scaler_address_diagnostic_word =
-                        pc110_scaler_selected_response[95:64];
-                    default: pc110_scaler_address_diagnostic_word =
-                        pc110_scaler_selected_response[127:96];
-                endcase
-            end else begin
-                case (gp_out_sync[23:22])
-                    2'd0: pc110_scaler_address_diagnostic_word =
-                        {4'd0, pc110_scaler_first_read_address};
-                    2'd1: pc110_scaler_address_diagnostic_word =
-                        {4'd0, pc110_scaler_min_read_address};
-                    2'd2: pc110_scaler_address_diagnostic_word =
-                        {4'd0, pc110_scaler_max_read_address};
-                    default: begin
-                        if (gp_out_sync[21])
-                            pc110_scaler_address_diagnostic_word =
-                                pc110_scaler_debug_state0;
-                        else if (gp_out_sync[20])
-                            pc110_scaler_address_diagnostic_word =
-                                pc110_scaler_debug_state1;
-                        else
-                            pc110_scaler_address_diagnostic_word =
-                                {4'd0, pc110_scaler_last_read_address};
-                    end
-                endcase
-            end
-            case (gp_out_sync[2:0])
-                3'd0: pc110_execution_diagnostic =
-                    pc110_scaler_address_diagnostic_word[5:0];
-                3'd1: pc110_execution_diagnostic =
-                    pc110_scaler_address_diagnostic_word[11:6];
-                3'd2: pc110_execution_diagnostic =
-                    pc110_scaler_address_diagnostic_word[17:12];
-                3'd3: pc110_execution_diagnostic =
-                    pc110_scaler_address_diagnostic_word[23:18];
-                3'd4: pc110_execution_diagnostic =
-                    pc110_scaler_address_diagnostic_word[29:24];
-                3'd5: pc110_execution_diagnostic =
-                    {4'd0, pc110_scaler_address_diagnostic_word[31:30]};
-                3'd6: pc110_execution_diagnostic = {
-                    pc110_scaler_read_address_changed,
-                    pc110_scaler_read_address_seen,
-                    pc110_scaler_read_burstcount[3:0]
-                };
-                default: pc110_execution_diagnostic = 6'd0;
-            endcase
-        end else if (gp_out_sync[25]) begin
-            pc110_execution_diagnostic = pc110_scaler_data_diagnostic;
-        end else if (gp_out_sync[26]) begin
-            pc110_execution_diagnostic = pc110_scaler_diagnostic;
-        end else if (gp_out_sync[29]) begin
-            pc110_execution_diagnostic = {
-                io_uio,
-                io_strobe,
-                gp_out_sync[20:17]
-            };
-        end else if (gp_out_sync[28]) begin
-            pc110_execution_diagnostic = core.hps_io.byte_cnt[5:0];
-        end else if (gp_out_sync[27]) begin
-            pc110_execution_diagnostic = core.hps_io.conf_byte[5:0];
-        end else begin
-            case (gp_out_sync[2:0])
-                3'd0: pc110_execution_diagnostic = pc110_execution_linear[5:0];
-                3'd1: pc110_execution_diagnostic = pc110_execution_linear[11:6];
-                3'd2: pc110_execution_diagnostic = pc110_execution_linear[17:12];
-                3'd3: pc110_execution_diagnostic = pc110_execution_linear[23:18];
-                3'd4: pc110_execution_diagnostic = pc110_execution_linear[29:24];
-                3'd5: pc110_execution_diagnostic = {4'd0, pc110_execution_linear[31:30]};
-                3'd6: pc110_execution_diagnostic = {
-                    core_reset,
-                    core.reset,
-                    core.system.kbc_cpu_reset,
-                    core.init_reset[2],
-                    core.menu_reset,
-                    core.status[0]
-                };
-                default: pc110_execution_diagnostic = pc110_ddr_diagnostic;
-            endcase
-        end
-    end
-`ifdef DE25_SI5332_ADDRESS_PROBE
-    // Fixed read-only result in the existing GP diagnostic field, so JTAG can
-    // read it without writing GPO or competing with a running MiSTer Main. A
-    // failure reports 1 followed by the five-bit state that observed it;
-    // success retains {fault, done, ACK6B, ACK6A, SDA, SCL}.
-    wire [5:0] gp_diagnostic = si5332_probe_status[7] ?
-        {1'b1, si5332_probe_status[15:11]} : si5332_probe_status[7:2];
-`else
-    wire [5:0] gp_diagnostic = pc110_execution_diagnostic;
-`endif
 `elsif DE25_NES_CORE
     // Read-only NES execution trace. Capture complete bus samples in the NES
     // clock domain, then leave them stable for the HPS diagnostic pager. This
@@ -688,14 +412,7 @@ module de25_mister_top (
     );
 
     wire reset_request;
-`ifdef DE25_AO486_CORE
-    localparam bit allow_standalone_core_release = 1'b0;
-`else
-    localparam bit allow_standalone_core_release = 1'b1;
-`endif
-    de25_mister_reset_control #(
-        .ALLOW_STANDALONE_RELEASE(allow_standalone_core_release)
-    ) reset_control (
+    de25_mister_reset_control reset_control (
         .clk_sys(core_clk_sys),
         // core_domain_reset asserts with the fabric request but releases only
         // after three core clock edges. Feeding that synchronized release to
@@ -948,50 +665,7 @@ module de25_mister_top (
     wire        vbuf_av_read;
     wire        vbuf_av_write;
 
-`ifdef DE25_AO486_CORE
-`ifdef DE25_PLL_DIAGNOSTIC
-    // ao486 fills each cache line with an eight-beat DDRAM burst. Expose a
-    // saturating returned-beat count, whether the bridge accepted a read, and
-    // whether the BIOS reset-vector beat came back with the expected bytes.
-    // GPI bits 26:21 are {response_count[3:0], reset_vector_seen, read_seen}.
-    always_ff @(posedge core_clk_sys) begin
-        if (core_reset) begin
-            ao486_ddr_diagnostic <= 6'd0;
-        end else begin
-            if (av_read && !av_waitrequest)
-                ao486_ddr_diagnostic[0] <= 1'b1;
-            if (av_readdatavalid &&
-                av_readdata == 64'h2f32_31f0_00e0_5bea)
-                ao486_ddr_diagnostic[1] <= 1'b1;
-            if (av_readdatavalid &&
-                ao486_ddr_diagnostic[5:2] != 4'hf)
-                ao486_ddr_diagnostic[5:2] <=
-                    ao486_ddr_diagnostic[5:2] + 1'b1;
-        end
-    end
-`endif
-`endif
 
-`ifdef DE25_PC110_CORE
-`ifdef DE25_PLL_DIAGNOSTIC
-    always_ff @(posedge core_clk_sys) begin
-        if (core_reset) begin
-            pc110_ddr_diagnostic <= 6'd0;
-        end else begin
-            if (av_read && !av_waitrequest)
-                pc110_ddr_diagnostic[0] <= 1'b1;
-            if (av_readdatavalid) begin
-                pc110_ddr_diagnostic[1] <= 1'b1;
-                if (av_readdata == 64'h2f31_31f0_00e0_5bea)
-                    pc110_ddr_diagnostic[2] <= 1'b1;
-                if (pc110_ddr_diagnostic[5:3] != 3'h7)
-                    pc110_ddr_diagnostic[5:3] <=
-                        pc110_ddr_diagnostic[5:3] + 1'b1;
-            end
-        end
-    end
-`endif
-`endif
 
     // The core retains its standard DDRAM channel whether or not the common
     // video scaler is enabled. Platform Designer arbitrates this channel and
@@ -1115,17 +789,6 @@ module de25_mister_top (
         .GAME_PLL_LOCKED(game_pll_locked),
 `else
         .CLK_50M(CLOCK0_50),
-`endif
-`ifdef DE25_AO486_CORE
-        .DE25_CLK_VGA(clk_hps),
-`endif
-`ifdef DE25_PC110_CORE
-        .DE25_CLK_SYS(pc110_clk_sys),
-        .DE25_CLK_UART1(pc110_clk_uart1),
-        .DE25_CLK_MPU(pc110_clk_mpu),
-        .DE25_CLK_OPL(CLOCK0_50),
-        .DE25_CLK_VGA(pc110_clk_vga),
-        .DE25_CLK_UART2(pc110_clk_uart2),
 `endif
         .RESET(core_reset),
         .HPS_BUS(hps_bus),
@@ -1357,25 +1020,8 @@ module de25_mister_top (
 `ifdef DE25_VIDEO_SCALER
     // MiSTer's production framebuffer scaler converts each core's native
     // video clock into the fixed 640x480 clock accepted by the DE25 ADV7513.
-    // ao486 and PC110 use the 0x30000000 window for system RAM, unlike the
-    // standard 0x20000000 core allocation. Put their scaler in the other
-    // 256 MiB half so video traffic cannot overwrite x86 RAM or BIOS data.
-`ifdef DE25_AO486_CORE
-    localparam logic [31:0] scaler_rambase = 32'h2000_0000;
-`elsif DE25_PC110_CORE
-    localparam logic [31:0] scaler_rambase = 32'h2000_0000;
-`else
-    localparam logic [31:0] scaler_rambase = 32'h3000_0000;
-`endif
-`ifdef DE25_PC110_CORE
-    // Use a complete frame store for physical output as well as screenshots.
-    // PC110's source frame cadence is independent of the fixed HDMI timing;
-    // a two-line CDC cannot safely phase-lock those frames and can expose its
-    // blanking hold as a wide black split. The scaler absorbs that cadence
-    // difference and emits an uninterrupted 640x480 stream on clk_aux.
-`endif
     ascal #(
-        .RAMBASE(scaler_rambase),
+        .RAMBASE(32'h3000_0000),
         .RAMSIZE(32'h0020_0000),
         .PALETTE(1'b0),
         .PALETTE2(1'b0),
@@ -1439,9 +1085,8 @@ module de25_mister_top (
         .vrr(1'b0),
         .vrrmax(525),
         .swblack(core_blackout),
-        // Standard MiSTer operation uses triple buffering when low latency is
-        // disabled. It lets the independent PC110 and HDMI frame cadences
-        // exchange complete frames without tearing.
+        // Triple buffering lets the core and HDMI clocks exchange complete
+        // frames without tearing.
         .mode({2'b01,linux_fb ? linux_filter : (|scaler_filter),2'b00}),
         .poly_clk(core_clk_sys),
         .poly_a(coef_addr),
@@ -1457,217 +1102,9 @@ module de25_mister_top (
         .avl_address(scaler_ddram_address),
         .avl_write(scaler_ddram_write),
         .avl_read(scaler_ddram_read),
-        .avl_byteenable(scaler_ddram_byteenable),
-`ifdef DE25_PC110_CORE
-        .debug_state0(pc110_scaler_debug_state0),
-        .debug_state1(pc110_scaler_debug_state1)
-`else
-        .debug_state0(),
-        .debug_state1()
-`endif
+        .avl_byteenable(scaler_ddram_byteenable)
     );
 
-`ifdef DE25_PLL_DIAGNOSTIC
-`ifdef DE25_AO486_CORE
-    // Once the core DDR response probe has completed, publish a sticky trace
-    // of the complete scaler pipeline: input active video, input RGB, frame
-    // writes, frame reads, returned DDR data, and output active video.
-    logic ao486_scaler_input_de_seen = 1'b0;
-    logic ao486_scaler_input_rgb_seen = 1'b0;
-    logic ao486_scaler_write_seen = 1'b0;
-    logic ao486_scaler_read_seen = 1'b0;
-    logic ao486_scaler_response_seen = 1'b0;
-    logic ao486_scaler_output_de_seen = 1'b0;
-    logic [5:0] ao486_scaler_diag_meta = 6'd0;
-    logic [5:0] ao486_scaler_diag_sync = 6'd0;
-
-    always_ff @(posedge core_clk_video) begin
-        if (core_reset) begin
-            ao486_scaler_input_de_seen <= 1'b0;
-            ao486_scaler_input_rgb_seen <= 1'b0;
-        end else if (core_ce_pixel) begin
-            if (shell_video_de)
-                ao486_scaler_input_de_seen <= 1'b1;
-            if (shell_video_de && (|shell_video_data))
-                ao486_scaler_input_rgb_seen <= 1'b1;
-        end
-    end
-
-    always_ff @(posedge clk_hps) begin
-        if (vbuf_domain_reset) begin
-            ao486_scaler_write_seen <= 1'b0;
-            ao486_scaler_read_seen <= 1'b0;
-            ao486_scaler_response_seen <= 1'b0;
-        end else begin
-            if (scaler_ddram_write && !vbuf_av_waitrequest)
-                ao486_scaler_write_seen <= 1'b1;
-            if (scaler_ddram_read && !vbuf_av_waitrequest)
-                ao486_scaler_read_seen <= 1'b1;
-            if (vbuf_av_readdatavalid)
-                ao486_scaler_response_seen <= 1'b1;
-        end
-
-        ao486_scaler_diag_meta <= {
-            ao486_scaler_input_de_seen,
-            ao486_scaler_input_rgb_seen,
-            ao486_scaler_write_seen,
-            ao486_scaler_read_seen,
-            ao486_scaler_response_seen,
-            ao486_scaler_output_de_seen
-        };
-        ao486_scaler_diag_sync <= ao486_scaler_diag_meta;
-    end
-
-    always_ff @(posedge clk_aux) begin
-        if (core_reset)
-            ao486_scaler_output_de_seen <= 1'b0;
-        else if (scaler_video_de)
-            ao486_scaler_output_de_seen <= 1'b1;
-    end
-
-    assign ao486_scaler_diagnostic = ao486_scaler_diag_sync;
-`elsif DE25_PC110_CORE
-    // Expose one sticky bit for every stage of the PC110 scaler path. The
-    // diagnostic page distinguishes a healthy source/frame writer from the
-    // independent LPDDR reader and fixed-rate HDMI output without changing
-    // video timing or memory traffic.
-    logic pc110_scaler_input_de_seen = 1'b0;
-    logic pc110_scaler_input_rgb_seen = 1'b0;
-    logic pc110_scaler_write_seen = 1'b0;
-    logic pc110_scaler_read_seen = 1'b0;
-    logic pc110_scaler_response_seen = 1'b0;
-    logic pc110_scaler_output_de_seen = 1'b0;
-    logic pc110_scaler_second_read_seen = 1'b0;
-    logic pc110_scaler_full_burst_seen = 1'b0;
-    logic pc110_scaler_response_nonzero_seen = 1'b0;
-    logic pc110_scaler_output_rgb_seen = 1'b0;
-    logic pc110_scaler_output_hs_low_seen = 1'b0;
-    logic pc110_scaler_output_vs_low_seen = 1'b0;
-    logic pc110_scaler_first_read_seen = 1'b0;
-    logic [4:0] pc110_scaler_response_count = 5'd0;
-    logic [5:0] pc110_scaler_diag_meta = 6'd0;
-    logic [5:0] pc110_scaler_diag_sync = 6'd0;
-    logic [5:0] pc110_scaler_data_diag_meta = 6'd0;
-    logic [5:0] pc110_scaler_data_diag_sync = 6'd0;
-
-    always_ff @(posedge core_clk_video) begin
-        if (core_reset) begin
-            pc110_scaler_input_de_seen <= 1'b0;
-            pc110_scaler_input_rgb_seen <= 1'b0;
-        end else if (core_ce_pixel) begin
-            if (shell_video_de)
-                pc110_scaler_input_de_seen <= 1'b1;
-            if (shell_video_de && (|shell_video_data))
-                pc110_scaler_input_rgb_seen <= 1'b1;
-        end
-    end
-
-    always_ff @(posedge clk_hps) begin
-        if (vbuf_domain_reset) begin
-            pc110_scaler_write_seen <= 1'b0;
-            pc110_scaler_read_seen <= 1'b0;
-            pc110_scaler_response_seen <= 1'b0;
-            pc110_scaler_second_read_seen <= 1'b0;
-            pc110_scaler_full_burst_seen <= 1'b0;
-            pc110_scaler_response_nonzero_seen <= 1'b0;
-            pc110_scaler_first_read_seen <= 1'b0;
-            pc110_scaler_response_count <= 5'd0;
-            pc110_scaler_first_read_address <= 28'd0;
-            pc110_scaler_min_read_address <= {28{1'b1}};
-            pc110_scaler_max_read_address <= 28'd0;
-            pc110_scaler_last_read_address <= 28'd0;
-            pc110_scaler_read_address_seen <= 1'b0;
-            pc110_scaler_read_address_changed <= 1'b0;
-            pc110_scaler_read_burstcount <= 8'd0;
-            pc110_scaler_first_response0 <= 128'd0;
-            pc110_scaler_first_response1 <= 128'd0;
-            pc110_scaler_first_response2 <= 128'd0;
-            pc110_scaler_first_response3 <= 128'd0;
-        end else begin
-            if (scaler_ddram_write && !vbuf_av_waitrequest)
-                pc110_scaler_write_seen <= 1'b1;
-            if (scaler_ddram_read && !vbuf_av_waitrequest) begin
-                pc110_scaler_read_seen <= 1'b1;
-                pc110_scaler_last_read_address <= scaler_ddram_address;
-                pc110_scaler_read_burstcount <= scaler_ddram_burstcount;
-                if (!pc110_scaler_read_address_seen) begin
-                    pc110_scaler_first_read_address <= scaler_ddram_address;
-                    pc110_scaler_min_read_address <= scaler_ddram_address;
-                    pc110_scaler_max_read_address <= scaler_ddram_address;
-                end else begin
-                    if (scaler_ddram_address < pc110_scaler_min_read_address)
-                        pc110_scaler_min_read_address <= scaler_ddram_address;
-                    if (scaler_ddram_address > pc110_scaler_max_read_address)
-                        pc110_scaler_max_read_address <= scaler_ddram_address;
-                    if (scaler_ddram_address != pc110_scaler_first_read_address)
-                        pc110_scaler_read_address_changed <= 1'b1;
-                end
-                pc110_scaler_read_address_seen <= 1'b1;
-                if (pc110_scaler_first_read_seen)
-                    pc110_scaler_second_read_seen <= 1'b1;
-                pc110_scaler_first_read_seen <= 1'b1;
-            end
-            if (vbuf_av_readdatavalid) begin
-                pc110_scaler_response_seen <= 1'b1;
-                case (pc110_scaler_response_count)
-                    5'd0: pc110_scaler_first_response0 <= vbuf_av_readdata;
-                    5'd1: pc110_scaler_first_response1 <= vbuf_av_readdata;
-                    5'd2: pc110_scaler_first_response2 <= vbuf_av_readdata;
-                    5'd3: pc110_scaler_first_response3 <= vbuf_av_readdata;
-                    default: begin end
-                endcase
-                if (|vbuf_av_readdata)
-                    pc110_scaler_response_nonzero_seen <= 1'b1;
-                if (pc110_scaler_response_count < 5'd16)
-                    pc110_scaler_response_count <=
-                        pc110_scaler_response_count + 1'b1;
-                if (pc110_scaler_response_count == 5'd15)
-                    pc110_scaler_full_burst_seen <= 1'b1;
-            end
-        end
-
-        pc110_scaler_diag_meta <= {
-            pc110_scaler_input_de_seen,
-            pc110_scaler_input_rgb_seen,
-            pc110_scaler_write_seen,
-            pc110_scaler_read_seen,
-            pc110_scaler_response_seen,
-            pc110_scaler_output_de_seen
-        };
-        pc110_scaler_diag_sync <= pc110_scaler_diag_meta;
-        pc110_scaler_data_diag_meta <= {
-            pc110_scaler_second_read_seen,
-            pc110_scaler_full_burst_seen,
-            pc110_scaler_response_nonzero_seen,
-            pc110_scaler_output_rgb_seen,
-            pc110_scaler_output_hs_low_seen,
-            pc110_scaler_output_vs_low_seen
-        };
-        pc110_scaler_data_diag_sync <= pc110_scaler_data_diag_meta;
-    end
-
-    always_ff @(posedge clk_aux) begin
-        if (core_reset) begin
-            pc110_scaler_output_de_seen <= 1'b0;
-            pc110_scaler_output_rgb_seen <= 1'b0;
-            pc110_scaler_output_hs_low_seen <= 1'b0;
-            pc110_scaler_output_vs_low_seen <= 1'b0;
-        end else begin
-            if (scaler_video_de)
-                pc110_scaler_output_de_seen <= 1'b1;
-            if (scaler_video_de && (|scaler_video_data))
-                pc110_scaler_output_rgb_seen <= 1'b1;
-            if (!scaler_video_hs)
-                pc110_scaler_output_hs_low_seen <= 1'b1;
-            if (!scaler_video_vs)
-                pc110_scaler_output_vs_low_seen <= 1'b1;
-        end
-    end
-
-    assign pc110_scaler_diagnostic = pc110_scaler_diag_sync;
-    assign pc110_scaler_data_diagnostic = pc110_scaler_data_diag_sync;
-`endif
-`endif
 `endif
 
 `ifdef DE25_MENU_CORE
@@ -1723,67 +1160,6 @@ module de25_mister_top (
     wire hdmi_selected_vs = SW[3] ? hdmi_probe_vs : shell_video_vs;
 `else
 `ifdef DE25_VIDEO_SCALER
-`ifdef DE25_PC110_CORE
-    // Hardware-only HDMI discriminator for PC110 bring-up. For roughly the
-    // first ten seconds after Main releases the core, drive a self-contained
-    // 640x480 test pattern from the same clk_aux domain as the scaler. This
-    // proves the ADV7513 bus and forwarded clock independently, then changes
-    // over to the real scaler output without requiring a physical switch.
-    logic [27:0] pc110_hdmi_probe_hold = '0;
-    logic  [9:0] pc110_hdmi_probe_h = '0;
-    logic  [9:0] pc110_hdmi_probe_v = '0;
-    logic [23:0] pc110_hdmi_probe_data;
-    // The production image uses the scaler. A separate immutable diagnostic
-    // RBF keeps this probe forced on for physical HDMI-path validation.
-    wire pc110_hdmi_probe_active = 1'b0;
-    wire pc110_hdmi_probe_de =
-        (pc110_hdmi_probe_h < 640) && (pc110_hdmi_probe_v < 480);
-    wire pc110_hdmi_probe_hs =
-        !((pc110_hdmi_probe_h >= 656) && (pc110_hdmi_probe_h < 752));
-    wire pc110_hdmi_probe_vs =
-        !((pc110_hdmi_probe_v >= 490) && (pc110_hdmi_probe_v < 492));
-
-    always_ff @(posedge clk_aux) begin
-        if (core_reset) begin
-            pc110_hdmi_probe_hold <= '0;
-            pc110_hdmi_probe_h <= '0;
-            pc110_hdmi_probe_v <= '0;
-        end else begin
-            if (!(&pc110_hdmi_probe_hold))
-                pc110_hdmi_probe_hold <= pc110_hdmi_probe_hold + 1'b1;
-            if (pc110_hdmi_probe_h == 799) begin
-                pc110_hdmi_probe_h <= '0;
-                if (pc110_hdmi_probe_v == 524)
-                    pc110_hdmi_probe_v <= '0;
-                else
-                    pc110_hdmi_probe_v <= pc110_hdmi_probe_v + 1'b1;
-            end else begin
-                pc110_hdmi_probe_h <= pc110_hdmi_probe_h + 1'b1;
-            end
-        end
-    end
-
-    always_comb begin
-        if (!pc110_hdmi_probe_de)
-            pc110_hdmi_probe_data = 24'h000000;
-        else if (pc110_hdmi_probe_h < 80)
-            pc110_hdmi_probe_data = 24'hffffff;
-        else if (pc110_hdmi_probe_h < 160)
-            pc110_hdmi_probe_data = 24'hffff00;
-        else if (pc110_hdmi_probe_h < 240)
-            pc110_hdmi_probe_data = 24'h00ffff;
-        else if (pc110_hdmi_probe_h < 320)
-            pc110_hdmi_probe_data = 24'h00ff00;
-        else if (pc110_hdmi_probe_h < 400)
-            pc110_hdmi_probe_data = 24'hff00ff;
-        else if (pc110_hdmi_probe_h < 480)
-            pc110_hdmi_probe_data = 24'hff0000;
-        else if (pc110_hdmi_probe_h < 560)
-            pc110_hdmi_probe_data = 24'h0000ff;
-        else
-            pc110_hdmi_probe_data = 24'h000000;
-    end
-`endif
 
     // Register the scaler bus on the source-clock edge. The ADV7513 samples
     // it on the opposite forwarded-clock edge, providing a deterministic
@@ -1802,13 +1178,6 @@ module de25_mister_top (
             hdmi_selected_de <= 1'b0;
             hdmi_selected_hs <= 1'b1;
             hdmi_selected_vs <= 1'b1;
-`ifdef DE25_PC110_CORE
-        end else if (pc110_hdmi_probe_active) begin
-            hdmi_selected_data <= pc110_hdmi_probe_data;
-            hdmi_selected_de <= pc110_hdmi_probe_de;
-            hdmi_selected_hs <= pc110_hdmi_probe_hs;
-            hdmi_selected_vs <= pc110_hdmi_probe_vs;
-`endif
         end else begin
             hdmi_selected_data <= shell_video_data;
             hdmi_selected_de <= shell_video_de;
