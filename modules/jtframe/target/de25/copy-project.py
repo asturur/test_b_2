@@ -80,7 +80,7 @@ while include_sources:
         copy2(header, header_output)
         include_sources.append((header, header_output))
 (dest / "ip").mkdir(exist_ok=True)
-for name in ("create_mister_hps.tcl", "hps_inputs.tcl", "prepare_hps.tcl"):
+for name in ("create_mister_hps.tcl", "hps.tcl", "hps_inputs.tcl", "prepare_hps.tcl"):
     copy2(target / "syn/ip" / name, dest / "ip")
 clock_root = build_root / "modules/jtframe/target/de25/hdl"
 clock_qip = re.compile(r'^set_global_assignment -name QIP_FILE "('
