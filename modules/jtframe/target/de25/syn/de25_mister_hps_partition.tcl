@@ -16,11 +16,16 @@
 set de25_hps_partition_mode ""
 if {[info exists ::env(DE25_HPS_PARTITION_MODE)]} {
     set de25_hps_partition_mode $::env(DE25_HPS_PARTITION_MODE)
+} elseif {$de25_platform_inputs ne ""} {
+    set de25_hps_partition_mode reuse
 }
 
 if {$de25_hps_partition_mode ne ""} {
     set de25_hps_partition_qdb \
         ../artifacts/shell/de25_mister_hps_078a_final.qdb
+    if {$de25_hps_partition_mode eq "reuse" && $de25_platform_inputs ne ""} {
+        set de25_hps_partition_qdb [file join $de25_platform_inputs de25_mister_hps_fdcd_synth.qdb]
+    }
     if {[info exists ::env(DE25_HPS_PARTITION_QDB)] &&
         $::env(DE25_HPS_PARTITION_QDB) ne ""} {
         set de25_hps_partition_qdb $::env(DE25_HPS_PARTITION_QDB)

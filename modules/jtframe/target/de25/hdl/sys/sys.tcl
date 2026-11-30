@@ -1,5 +1,8 @@
 # Import the exact rev-B locations and I/O standards from Terasic's GHRD.
 set reference_qsf [file normalize ip/terasic-ghrd/golden_top.qsf]
+if {$de25_ghrd ne ""} {
+    set reference_qsf [file join $de25_ghrd golden_top.qsf]
+}
 
 if {![file exists $reference_qsf]} {
     post_message -type error "Missing Terasic rev-B pin reference: $reference_qsf"

@@ -21,7 +21,7 @@ for analysis in setup hold; do
     if grep -Fq "Design is not fully constrained for $analysis requirements" \
             "$report"; then
         echo "Timing gate failed: design is not fully constrained for $analysis" >&2
-        exit 1
+        exit 2
     fi
     if ! grep -Fq "Design is fully constrained for $analysis requirements" \
             "$report"; then

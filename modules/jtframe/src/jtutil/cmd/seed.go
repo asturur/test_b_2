@@ -177,9 +177,12 @@ func (cfg *seed_config) prepare() error {
 		return e
 	}
 	cfg.release = info
+	if info.target == "de25" && os.Getenv("DE25_PLATFORM_INPUTS") == "" {
+		return fmt.Errorf("set DE25_PLATFORM_INPUTS to the mounted DE25 board inputs")
+	}
 	cfg.load_core_macros()
 	cfg.release.rbf = strings.ToLower(macros.Get("CORENAME"))
-	cfg.nosta = macros.IsSet("JTFRAME_NOSTA")
+	cfg.nosta = info.target != "de25" && macros.IsSet("JTFRAME_NOSTA")
 	cfg.append_nosta_undef()
 	return nil
 }
@@ -348,6 +351,13 @@ func (cfg *seed_config) copy_if_best(job seed_job, slack string) (string, error)
 		return "", fmt.Errorf("missing RBF for seed %d: %w", job.seed, e)
 	}
 	dst := cfg.release.release_rbf()
+	if cfg.release.target == "de25" {
+		for _, suffix := range []string{".hps-io-hash", ".sha256"} {
+			if e := copy_file(src+suffix, dst+suffix); e != nil {
+				return "", fmt.Errorf("copy DE25 RBF sidecar for seed %d: %w", job.seed, e)
+			}
+		}
+	}
 	e := copy_file(src, dst)
 	if e != nil {
 		return "", fmt.Errorf("copy RBF for seed %d: %w", job.seed, e)
@@ -576,7 +586,7 @@ func get_jtroot() (string, error) {
 func (info seed_release) source_rbf(output string) string {
 	base := output
 	name := info.rbf_name() + ".rbf"
-	if info.is_mister_target() || info.target == "neptuno" {
+	if info.is_mister_target() || info.target == "neptuno" || info.target == "de25" {
 		base = filepath.Join(base, "output_files")
 	}
 	if info.target == "pocket" {
