@@ -15,6 +15,21 @@ if {[get_collection_size [get_clocks -nowarn DE25_JT_SDRAM]] == 0} {
     set index [lindex {1 4 5 6} [expr {2 * $inverted + $doubled}]]
     set pll_out [get_pins [format {core|game_clocks|tennm_ph2_iopll|out_clk[%d]} $index]]
     create_generated_clock -name DE25_JT_SDRAM -source $pll_out $dram_clk
+
+    # At the doubled rate with a 180-degree forward clock, sdram64's
+    # SHIFTED=0 read markers select the second controller edge after launch.
+    # Each burst beat can change DQ, so hold must check the next launch.
+    if {$doubled && $inverted} {
+        set read_capture [get_keepers -nowarn {
+            core|u_frame|u_board|u_sdram|u_sdram|dout[*]
+            core|u_frame|u_board|u_sdram|u_sdram|dout[*]~DUPLICATE*
+        }]
+        if {[get_collection_size $read_capture] > 0} {
+            set read_dq [get_ports {DRAM_DQ[*]}]
+            set_multicycle_path -setup -end -from $read_dq -to $read_capture 2
+            set_multicycle_path -hold -end -from $read_dq -to $read_capture 0
+        }
+    }
 }
 set dram_ref [get_clocks DE25_JT_SDRAM]
 set dq [get_ports {DRAM_DQ[*]}]

@@ -50,6 +50,9 @@ module hdmi_modes_tb;
     reg [26:0] scaled_word = 27'h4012345;
     always @(posedge scaled_clk) scaled_word <= scaled_word + 1'b1;
     assign scaled = scaled_word;
+    reg [26:0] native_launched, scaled_launched;
+    always @(posedge native_clk) native_launched <= native;
+    always @(posedge scaled_clk) scaled_launched <= scaled;
     de25_hdmi_switch sw (.control_clk(native_clk), .direct(cfg[10] && !cfg[12]),
         .native_clk(native_clk), .scaled_clk(scaled_clk), .native_video(native),
         .scaled_video(scaled), .tx_clk(tx_clk), .tx_video(pins));
@@ -71,7 +74,7 @@ module hdmi_modes_tb;
             edge_time = $time;
             @(posedge tx_clk);
             if ($time-edge_time != (direct ? 14 : 38)) $fatal(1,"wrong HDMI clock");
-            if (pins !== (direct ? native : scaled)) $fatal(1,"wrong HDMI bus");
+            if (pins !== (direct ? native_launched : scaled_launched)) $fatal(1,"wrong HDMI bus");
             if (pins[0]) active++;
             if (direct) begin
                 pixel_x = pins[8:3];
