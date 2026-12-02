@@ -60,6 +60,8 @@ output, the Agilex 5 equivalent of the clock MiSTer forwards through
 The platform uses its own fixed CLOCK0_50 IOPLL for the HPS bridge, stereo
 audio and scaled HDMI. Quartus generated 100000000, 24576271 and 25217391 Hz
 respectively for the collaborator's 100, 24.576 and 25.175 MHz requests.
+With 800×525 totals, the scaled pixel clock gives 60.041 frames/s. The audio
+divider gives 48,000.53 or 96,001.06 samples/s.
 MiSTer uses separate pll_audio and reconfigurable pll_hdmi assets. The DE25
 scaler runs a fixed 640×480 raster. Direct Video switches the ADV7513 to the
 native video clock and unscaled OSD data. Runtime HDMI PLL retuning and VRR
@@ -138,7 +140,10 @@ source pixels and 19,200 border pixels in its 640×480 active area.
 The HPS file-I/O test reads all 1,024 OSD bytes, sends MRA mod, volume
 and DIP bytes and compares the direct and DDR-backed download streams with
 the same 13-byte ROM. Main gives the byte length of a DDR-backed transfer
-without sending data words. The file-I/O receiver advances the final address
+without sending data words. The target selects the eight-bit file-I/O path
+across all core configurations. Source generation rejects an explicit 16-bit
+`JTFRAME_MR_FASTIO` setting because the current ROM and NVRAM interfaces
+only carry one byte per write. The file-I/O receiver advances the final address
 only if it received a data word. The warm-reset test checks the idle HPS
 acknowledgement from FPGA power-up and its three-clock delay on a live request.
 
@@ -162,7 +167,35 @@ combinations. The longest release OSD string used 841 of 1,024 bytes.
 The platform still has digital differences from MiSTer. The scaled HDMI mode
 has fixed totals. Arbitrary HDMI mode programming, VRR, Linux indexed-framebuffer
 palette fetch, optional HPS ALSA playback and per-mode colorimetry still need
-platform work. Physical VGA and analog-only options are deferred. Rev. B testing
+platform work. The active board shell also ties the seven MiSTer user-port
+inputs high. The target disables the optional DB15 controller. Mapping that
+expansion to physical Rev. B pins is a separate digital I/O gap. Physical VGA
+and analog-only options are deferred. Rev. B testing
 is needed for cold and warm Si5332 transitions, SDRAM at 96/112 MHz, HDMI sink
 reacquisition in both directions, audio-rate changes, and loading representative
 MRAs and ROMs through Main.
+
+### Quartus observations
+
+Quartus Pro 25.3.1 patch 1.02 fitted both the native and scaled HDMI clock
+paths. The accepted 1942 fixed-clock build had +0.447 ns worst setup slack,
++1.596 ns forwarded SDRAM setup slack and +0.000 ns worst hold slack across
+87 timing checks. The final GNG build, including the HPS warm-reset and
+DDR ROM-length changes, passed 87 checks with +0.380 ns setup, +1.549 ns
+SDRAM setup and +0.000 ns hold. The Pac-Land build with the scaled shadowmask and fixed
+platform PLL site had +0.126 ns setup, +0.485 ns SDRAM setup and +0.000 ns
+hold across 83 checks. Direct and scaled HDMI output setup slacks were
++3.429 and +13.478 ns on that Pac-Land build.
+
+The required HPS I/O hash for these builds is
+`FDCDD4C99876BAE3D17BB5B0AF4A4C7B7D55B2CE17D05C535A5BF69DD7DE930B`.
+An earlier Pac-Land fit passed timing but generated a different HPS I/O hash
+when Quartus placed the infrastructure PLL in the HPS LPDDR tile. The Rev. B
+pin constraints now keep that PLL at the accepted baseline site
+`IOPLL_X63_Y0_N91`. The packaging gate still checks each image independently.
+
+The normal Wardner and CPS3 runs selected 56 MHz half-period and 112 MHz
+half-period SDRAM clocks respectively. Both stopped during synthesis on the
+legacy M9K hint in `jtframe_rpwp_ram.v`. The 56 MHz isolated fit produced
+28, 56 and 112 MHz clocks and a forwarded 56 MHz clock with its rising edge
+at 8.928 ns in TimeQuest.

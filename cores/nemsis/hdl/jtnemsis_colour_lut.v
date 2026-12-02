@@ -39,10 +39,10 @@ You can read the whole license file at http://www.gnu.org/licenses/
 `default_nettype none
 
 module jtnemsis_colour_lut #( parameter PW=5, CW=8, SYNFILE="" )(
-    input      clk,
-    input      [PW-1:0] in_red,
-    input      [PW-1:0] in_green,
-    input      [PW-1:0] in_blue,
+    input      wire clk,
+    input      wire [PW-1:0] in_red,
+    input      wire [PW-1:0] in_green,
+    input      wire [PW-1:0] in_blue,
     output reg [CW-1:0] out_red,
     output reg [CW-1:0] out_green,
     output reg [CW-1:0] out_blue

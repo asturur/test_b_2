@@ -9,6 +9,26 @@ main(){
 
     parse_args "$@"
 
+    if $BUILD_JTCORE25; then
+        : "${QUARTUS_INSTALL:?Set QUARTUS_INSTALL to the staging directory containing 25.3.1}"
+        if [[ ! -x $QUARTUS_INSTALL/25.3.1/quartus/bin/quartus_sh ]]; then
+            echo "No Quartus 25.3.1 installation found in QUARTUS_INSTALL" >&2
+            exit 2
+        fi
+        local install_dir
+        install_dir=$(cd -- "$QUARTUS_INSTALL" && pwd)
+        cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+        local output=--load
+        if $PUSH_IMAGES; then
+            prepare_builder true "$BUILDER_NAME_MULTIARCH"
+            docker login
+            output=--push
+        fi
+        docker buildx build --platform linux/amd64 --file jtcore25.df \
+            --build-context "altera=$install_dir" --tag jotego/jtcore25:latest "$output" .
+        return
+    fi
+
     if $PUSH_IMAGES; then
         prepare_builder true "$BUILDER_NAME_MULTIARCH"
         docker login
@@ -75,11 +95,13 @@ build() {
 
 parse_args() {
     PUSH_IMAGES=false
+    BUILD_JTCORE25=false
 
 	while [[ $# -gt 0 ]]; do
         case "$1" in
             --push) PUSH_IMAGES=true ;;
-            *) echo "Usage: $0 [--push]" && exit 1 ;;
+            --jtcore25) BUILD_JTCORE25=true ;;
+            *) echo "Usage: $0 [--jtcore25] [--push]" && exit 1 ;;
         esac
         shift
     done

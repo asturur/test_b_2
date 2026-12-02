@@ -91,60 +91,60 @@ module jtnemsis_k5295
 #(parameter               __ENABLE_DOUBLE_HEIGHT_MODE = 1'b0)
 (
     //emulator
-    input            clk,
-    input            pxl_cen_n,
+    input            wire clk,
+    input            wire pxl_cen_n,
 
     //timings
-    input            dma_n,
-    input            vblankh_n,
-    input            vblank_n,
-    input            hblank_n,
-    input            abs_4h,
-    input            abs_2h,
-    input            abs_1h,
-    input            champx,
-    input            objwr,
+    input            wire dma_n,
+    input            wire vblankh_n,
+    input            wire vblank_n,
+    input            wire hblank_n,
+    input            wire abs_4h,
+    input            wire abs_2h,
+    input            wire abs_1h,
+    input            wire champx,
+    input            wire objwr,
 
     //flip
-    input            flip,
+    input            wire flip,
 
     //clocked shift
-    input    [7:0]   objdata,
-    output    [2:0]   ora,
+    input    wire [7:0]   objdata,
+    output    wire [2:0]   ora,
 
     //framebuffer CAS
-    output            cas,
+    output            wire cas,
 
     //framebuffer
 `ifdef GX400_UNFOLD_DRAM_ADDR
-    output   [15:0]   fa, //ODD BUFFER
-    output   [15:0]   fb, //EVEN BUFFER
+    output   wire [15:0]   fa, //ODD BUFFER
+    output   wire [15:0]   fb, //EVEN BUFFER
 `else
-    output    [7:0]   fa, //ODD BUFFER
-    output    [7:0]   fb, //EVEN BUFFER
+    output    wire [7:0]   fa, //ODD BUFFER
+    output    wire [7:0]   fb, //EVEN BUFFER
 `endif
 
     output  reg             xa7,
     output  reg             xb7,
 
     //peripheral control signals
-    input            objhl,
+    input            wire objhl,
     output  reg             chaov,
-    output            orinc,
+    output            wire orinc,
 
     //005294 control signals
     output  reg             wrtime2,
-    output            colorlatch_n,
-    output            xpos_d0,
+    output            wire colorlatch_n,
+    output            wire xpos_d0,
     output  reg             pixellatch_wait_dly_n,
-    output            latch_a_d2,
-    output    [2:0]   pixelsel,
+    output            wire latch_a_d2,
+    output    wire [2:0]   pixelsel,
 
     //CHARRAM address
 `ifdef GX400_UNFOLD_DRAM_ADDR
-    output   [13:0]   oca
+    output   wire [13:0]   oca
 `else
-    output    [7:0]   oca
+    output    wire [7:0]   oca
 `endif
 );
 

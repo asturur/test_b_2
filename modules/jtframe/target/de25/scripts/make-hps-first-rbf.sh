@@ -37,7 +37,7 @@ test -s "$phase2_rbf"
 install -m 0644 "$phase2_rbf" "$runtime_rbf"
 
 hps_io_hash=$($script_dir/extract-hps-io-hash.sh "$runtime_rbf")
-expected_hash_file=${DE25_EXPECTED_HPS_IO_HASH_FILE:-$script_dir/../artifacts/recovery-078a/platform.hps-io-hash}
+expected_hash_file=${DE25_EXPECTED_HPS_IO_HASH_FILE:-$(dirname -- "$hps_bootloader")/menu_v2.rbf.hps-io-hash}
 if [[ ! -s $expected_hash_file ]]; then
     echo "Expected DE25 HPS I/O hash is missing: $expected_hash_file" >&2
     exit 1

@@ -37,6 +37,7 @@ source "{{ env "JTFRAME" }}/target/de25/syn/de25_mister_hps_partition.tcl"
 {{- $family := lower (default "jtframe_pll6000" .Macros.JTFRAME_PLL) }}
 {{- if not (regexMatch "^jtframe_pll[0-9]{4}$" $family) }}{{ fail (printf "Invalid DE25 JTFRAME_PLL %s" $family) }}{{ end }}
 {{- if .Macros.JTFRAME_PLL_TUNE }}{{ fail "DE25 has no runtime game PLL reconfiguration" }}{{ end }}
+{{- if ne (default "0" .Macros.JTFRAME_MR_FASTIO) "0" }}{{ fail "DE25 ROM and NVRAM transfers require the 8-bit JTFRAME interface (JTFRAME_MR_FASTIO=0)" }}{{ end }}
 {{- $profile := trimPrefix "jtframe_" $family }}
 {{- $base := int64 .Macros.JTFRAME_MCLK }}
 {{- if .Macros.JTFRAME_SDRAM96 }}{{ $base = div $base 2 }}{{ end }}
