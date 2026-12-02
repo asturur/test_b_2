@@ -80,6 +80,10 @@ Passed the shared DE25 build with **+0.471 ns setup slack** and **+0.000 ns hold
 
 Quartus compiled the core, but it missed setup timing on two clock groups. The worst path ran from the SDRAM input `DRAM_DQ[1]` to the controller's `dout[1]` register on the 96 MHz game clock. It missed setup by **9.468 ns**. The native HDMI clock group also missed setup by **0.542 ns**. The timing reports were saved and the queue continued to CPS1.5. No CPS1 edits were made.
 
+A follow-up TimeQuest run on that same fit found **+0.948 ns setup** and **+1.093 ns hold** on the SDRAM reads across all 16 bits and four timing corners once it paired each returned word with the controller edge that uses it. The DE25 SDC now selects that edge for `jtframe_sdram64` in doubled-rate, 180-degree mode. The hold check still accounts for the next burst word arriving one clock later. A focused SDRAM controller simulation with modeled read delays verified the existing burst alignment and latency. Logs are in `release/de25-cps1-read-edge-analysis`. This check used the saved fit. Native HDMI still needs a fix before the full build can pass timing.
+
+A fresh CPS1 build passed with **+0.321 ns worst setup slack** after registering RGB and sync after the shared DE25 HDMI switch. Quartus packed 27 output registers into the I/O cells. Native HDMI setup improved from **−0.542 ns** to **+0.321 ns** and hold was **+3.904 ns**. Scaled HDMI also passed and the worst SDRAM read setup slack was **+0.771 ns**. The mode simulation passed with the additional output stage. Quartus ignored a declaration initializer in the build source. The initializer was removed from the working source and the mode simulation was repeated. The verified ZIP `release/jtcps1-de25-760b5e4.zip` contains the RBF and 159 MRAs. Build reports are in `release/de25-cps1-760b5e4-hdmi-register`. Board testing remains open.
+
 ## CPS1.5
 
 Quartus compiled the core and missed setup by **9.368 ns** on the same 96 MHz SDRAM read path as CPS1. The native HDMI clock group also missed setup by **0.632 ns**. The timing reports were saved and the queue continued to CPS2.
@@ -446,3 +450,43 @@ Passed the DE25 build on seed 0 with **+0.488 ns setup slack**, **+0.000 ns hold
 ## yiear
 
 Passed the DE25 build on seed 0 with **+0.174 ns setup slack**, **+0.000 ns hold slack**, and **+6.890 ns recovery slack**. No source fixes were needed. The verified ZIP `release/jtyiear-de25-760b5e4.zip` contains the RBF and 2 MRAs; the Quartus file-open trace is merged into the cumulative inventory.
+
+## Timing fix rebuilds
+
+Rebuilt the recorded timing failures with the registered DE25 HDMI output and corrected SDRAM read constraint.
+
+### cps1_timing_fix
+
+Passed with **+0.321 ns setup** and **+0.000 ns hold**. The verified ZIP `release/jtcps1-de25-760b5e4_timing_fix.zip` contains the RBF and 159 MRAs. The Quartus file trace and timing reports are in `release/de25-cps1-760b5e4_timing_fix`.
+
+### cps15_timing_fix
+
+Passed with **+0.250 ns setup** and **+0.000 ns hold**. The verified ZIP `release/jtcps15-de25-760b5e4_timing_fix.zip` contains the RBF and 19 MRAs. The Quartus file trace and timing reports are in `release/de25-cps15-760b5e4_timing_fix`.
+
+### cps2_timing_fix
+
+Passed with **+0.266 ns setup** and **+0.000 ns hold**. The verified ZIP `release/jtcps2-de25-760b5e4_timing_fix.zip` contains the RBF and 320 MRAs. The Quartus file trace and timing reports are in `release/de25-cps2-760b5e4_timing_fix`.
+
+### cps3_timing_fix
+
+Completed Quartus compilation and still failed timing. **-10.213 ns** on `Setup 'core|game_clocks_outclk3'`, **-0.451 ns** on `Setup 'DE25_HDMI_NATIVE'`; unconstrained setup, hold paths. No release ZIP. The Quartus file trace and timing reports are in `release/de25-cps3-760b5e4_timing_fix`.
+
+### harier_timing_fix
+
+Completed Quartus compilation and still failed timing. **-0.020 ns** on `Setup 'core|game_clocks_outclk0'`. No release ZIP. The Quartus file trace and timing reports are in `release/de25-harier-760b5e4_timing_fix`.
+
+### ktiger_timing_fix
+
+Completed Quartus compilation and still failed timing. **-5.929 ns** on `Setup 'core|game_clocks_outclk0'`. No release ZIP. The Quartus file trace and timing reports are in `release/de25-ktiger-760b5e4_timing_fix`.
+
+### narc_timing_fix
+
+Completed Quartus compilation and still failed timing. **-9.725 ns** on `Setup 'core|game_clocks_outclk3'`. No release ZIP. The Quartus file trace and timing reports are in `release/de25-narc-760b5e4_timing_fix`.
+
+### outrun_timing_fix
+
+Completed Quartus compilation and still failed timing. **-0.121 ns** on `Setup 'core|game_clocks_outclk0'`. No release ZIP. The Quartus file trace and timing reports are in `release/de25-outrun-760b5e4_timing_fix`.
+
+### rastan_timing_fix
+
+Completed Quartus compilation and still failed timing. **-1.135 ns** on `Setup 'core|game_clocks_outclk0'`. No release ZIP. The Quartus file trace and timing reports are in `release/de25-rastan-760b5e4_timing_fix`.
