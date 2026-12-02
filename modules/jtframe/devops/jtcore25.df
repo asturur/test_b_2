@@ -1,0 +1,21 @@
+# syntax=docker/dockerfile:1
+ARG JTCORE_BASE=jotego/jtcore-base
+FROM ${JTCORE_BASE} AS base
+LABEL maintainer=jotego@gmail.com
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libfontconfig1 libncurses6 libsm6 libudev1 libxext6 libxrender1 libxss1 \
+        unzip zip \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV QUARTUS_ROOTDIR=/opt/altera/25.3.1/quartus
+ENV PATH="/opt/altera/25.3.1/quartus/bin:/opt/altera/25.3.1/qsys/bin:${PATH}"
+ENV LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
+
+WORKDIR /jtcores
+ENTRYPOINT ["bash"]
+
+FROM base
+COPY --from=altera 25.3.1/ /opt/altera/25.3.1/
+RUN quartus_sh --version

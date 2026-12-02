@@ -1,0 +1,448 @@
+# DE25 core build notes for Jotego
+
+These notes record the changes that came out of testing JTCORES on the DE25-Nano Rev. B, along with the remaining build failures. The current builds use Quartus Pro 25.3.1 with patch 1.02 and the shared `xjtcore.sh` and `jtutil seed` flow. Each core entry records the outcome at the point where it was last tested. When a compiled core misses timing, the queue records the failed checks and continues to the next core.
+
+## Shared changes
+
+- The DE25 project owns its HPS preparation hook. Quartus uses the same pre-flow mechanism as MiSTer. DE25's hook prepares the Agilex 5 HPS and LPDDR4 files from the Terasic reference design. The shared runner calls the normal Quartus compile command for both targets. Commits `a857e46` and `81c545d`. [DE25 project settings](de25.qsf)
+- DE25 defines `FAMILY_AGILEX5=1`. The JTFRAME RAM with a dedicated read port and write port uses an M20K block when this macro is defined. The default M9K hint remains available for the other targets. Commit `760b5e4`. [Target macros](target.def) · [RAM declaration](../../hdl/ram/jtframe_rpwp_ram.v#L24)
+- Packaging checks that each core RBF expects the same ARM I/O and LPDDR4 settings already configured by the DE25 Menu boot image. Quartus records those settings as an HPS I/O compatibility fingerprint. The build compares the RBF's fingerprint with the expected value in `menu_v2.rbf.hps-io-hash`. [Packaging check](scripts/make-hps-first-rbf.sh#L39)
+
+## 1942
+
+Passed the shared Quartus flow with **+0.447 ns setup slack** and **+0.000 ns hold slack**. The seed runner released the RBF. This run served as the check that the shared compiler flow worked for DE25. No edits to the 1942 game HDL were needed for that build.
+
+## 1943
+
+The first build stopped because Quartus rejected the JTFRAME read/write RAM's M9K hint on Agilex 5. The shared `FAMILY_AGILEX5` change selects M20K and cleared that error. Quartus then compiled the core and passed all 87 timing checks.
+
+Packaging initially looked for the expected ARM I/O and LPDDR4 fingerprint under the old `recovery-078a` directory. Setting `DE25_EXPECTED_HPS_IO_HASH_FILE` to the mounted `menu_v2.rbf.hps-io-hash` supplied the fingerprint from the current Menu boot image. The retry used the existing SOF and produced a verified ZIP with the RBF and eight MRAs. This was a build environment change.
+
+## '88 Games
+
+Passed the shared build with **+0.475 ns setup slack** and **+0.000 ns hold slack**. The ZIP contains the RBF and three MRAs. The build used the same packaging environment as 1943 and needed no syntax fixes.
+
+## Ajax
+
+The first build stopped in synthesis with Quartus error 22556 at the shared 8 KiB communication RAM. Both CPUs can read and write it. The sub CPU port runs at 24 MHz and the main CPU port runs at 48 MHz. That is a true dual-port RAM with two clocks. [RAM instance](../../../../cores/ajax/hdl/jtajax_sub.v#L85) · [Clock wiring](../../../../cores/ajax/hdl/jtajax_game.v#L82)
+
+Quartus suggests its dual-clock RAM emulator. Altera specifies a minimum fast-to-slow clock ratio of 7:1 and different read latency on each port. Ajax uses 2:1 and its RAM has a synchronous read on each enabled port edge. [Altera dual-clock RAM guide](https://docs.altera.com/r/docs/813901/25.1.1/embedded-memory-user-guide-agilextm-5-fpgas-and-socs/true-dual-port-dual-clock-emulator) · [JTFRAME RAM behavior](../../hdl/ram/jtframe_dual_ram.v#L203)
+
+The local fix adds a `CLK0_HALF_RATE` option to the shared JTFRAME RAM. It requires the rising edges of clock 0 to coincide with every second rising edge of clock 1. Ajax selects that option. Its DE25 PLL generates both outputs with zero phase shift. The Agilex 5 implementation clocks both RAM ports at 48 MHz and enables the sub CPU's port only on its original 24 MHz edges.
+
+A focused simulation matched the original RTL's access edges and readback in both directions. Quartus inferred the communication RAM, and the DE25 build passed with **+0.478 ns setup slack** and **+0.000 ns hold slack**. This change affects memory timing and needs a separate review from syntax fixes. [Shared JTFRAME RAM](../../hdl/ram/jtframe_dual_ram.v) · [DE25 game clocks](hdl/jtframe_emu.sv#L264) · [Altera single-clock RAM mode](https://docs.altera.com/r/docs/813901/25.1.1/embedded-memory-user-guide-agilextm-5-fpgas-and-socs/single-clock-mode)
+
+## Aliens
+
+Passed the shared DE25 build with **+0.448 ns setup slack** and **+0.000 ns hold slack**. It built with the shared Ajax RAM change present and needed no Aliens-specific edits. The verified ZIP contains the RBF and 21 MRAs.
+
+## Arbalester
+
+Passed the shared DE25 build with **+0.462 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and the Arbalester and Meta Fox MRAs.
+
+## Bionic Commando
+
+Passed the shared DE25 build with **+0.478 ns setup slack** and **+0.000 ns hold slack**. The `biocom` core needed no code edits. The verified ZIP contains the RBF and seven MRAs for Bionic Commando and Top Secret.
+
+## Black Tiger
+
+Passed the shared DE25 build with **+0.478 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and three MRAs.
+
+## Block Out
+
+Passed the shared DE25 build with **+0.416 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and four MRAs.
+
+## Bubble Bobble
+
+Passed the shared DE25 build with **+0.415 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and 12 MRAs.
+
+## Caliber 50
+
+Passed the shared DE25 build with **+0.431 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and one MRA.
+
+## Circus Charlie
+
+Passed the shared DE25 build with **+0.183 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and six MRAs.
+
+## Combat School
+
+Passed the shared DE25 build with **+0.457 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and three MRAs.
+
+## Commando
+
+Passed the shared DE25 build with **+0.406 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and seven MRAs.
+
+## Contra
+
+Passed the shared DE25 build with **+0.471 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and seven MRAs.
+
+## CPS1
+
+Quartus compiled the core, but it missed setup timing on two clock groups. The worst path ran from the SDRAM input `DRAM_DQ[1]` to the controller's `dout[1]` register on the 96 MHz game clock. It missed setup by **9.468 ns**. The native HDMI clock group also missed setup by **0.542 ns**. The timing reports were saved and the queue continued to CPS1.5. No CPS1 edits were made.
+
+## CPS1.5
+
+Quartus compiled the core and missed setup by **9.368 ns** on the same 96 MHz SDRAM read path as CPS1. The native HDMI clock group also missed setup by **0.632 ns**. The timing reports were saved and the queue continued to CPS2.
+
+## CPS2
+
+Quartus compiled the core and missed setup by **9.368 ns** on the same 96 MHz SDRAM read path as CPS1 and CPS1.5. The native HDMI clock group also missed setup by **0.658 ns**. The timing reports were saved and the queue continued to CPS3.
+
+## CPS3
+
+Quartus reported that `OVF` must be a variable and that several watchdog signals were undeclared. The local fix declares `OVF` as a variable because an `always` block assigns it. It also corrects two `synopsys translate_onn` typos to `translate_on`, so Quartus sees the declarations after the simulation-only sections. The earlier M9K error is covered by the shared Agilex 5 RAM fix. The queue retried CPS3 with both fixes. [SH7604 watchdog](../../hdl/cpu/sh7604/WDT.sv)
+
+With the fixes, Quartus compiled the core. TimeQuest reported **−10.081 ns** of setup slack on the SDRAM read path and **−1.449 ns** on native HDMI. The video timing signal `u_video|u_timing|VS` also appears as an unconstrained clock for setup and hold. The timing reports were saved and the queue continued to Double Dragon.
+
+## Double Dragon
+
+Passed the shared DE25 build with **+0.454 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and seven MRAs.
+
+## Double Dragon II
+
+Passed the shared DE25 build with **+0.508 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and four MRAs.
+
+## Double Dribble
+
+Passed the shared DE25 build with **+0.120 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and two MRAs.
+
+## Exed Exes
+
+Passed the shared DE25 build with **+0.473 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and two MRAs.
+
+## FairyLand Story
+
+Passed the shared DE25 build with **+0.178 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and nine MRAs.
+
+## Fast Lane
+
+Passed the shared DE25 build with **+0.470 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and one MRA.
+
+## GAE1
+
+Passed the shared DE25 build with **+0.399 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and seven MRAs for Big Karnak, Biomechanical Toy, Squash, and Thunder Hoop.
+
+## Gals Panic
+
+Passed the shared DE25 build with **+0.459 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and four MRAs.
+
+## Ghosts 'n Goblins
+
+GNG exposed DE25 platform issues in the video resolution query, PLL reset release, and ROM transfer paths. The video counter state was made explicit so the query returns 256×224. The platform now synchronizes reset release after PLL lock and uses the provided byte length for DDR-backed ROM downloads. The later build passed timing and packaging. An earlier JTAG test confirmed the reported resolution and repeated reset and start cycles. [GNG hardware test](ver/gng-jtag/README.md) · [Platform background](README.md)
+
+The latest queue build passed with **+0.436 ns setup slack** and **+0.000 ns hold slack**. The verified ZIP contains the RBF and 12 MRAs.
+
+## Gradius III
+
+Passed the shared DE25 build with **+0.471 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and five MRAs.
+
+## Gun.Smoke
+
+Passed the shared DE25 build with **+0.454 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and six MRAs.
+
+## Haunted Castle
+
+Passed the shared DE25 build with **+0.494 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and five MRAs.
+
+## Karnov
+
+Passed the shared DE25 build with **+0.428 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and seven MRAs.
+
+## Karate Champ
+
+Passed the shared DE25 build with **+0.479 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and ten MRAs.
+
+## Kicker
+
+Passed the shared DE25 build with **+0.167 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and two MRAs.
+
+## Kiwi
+
+Passed the shared DE25 build with **+0.422 ns setup slack** and **+0.000 ns hold slack**. The core needed no code edits. The build container was missing JTFRAME's `asl` and `p2bin` tools, so the first MRA run omitted custom firmware from four Arkanoid 2 variants. After restoring the tools from the local JTFRAME image, the MRA retry included the firmware in all four variants. The verified ZIP contains the original RBF and 30 MRAs.
+
+## Labyrinth Runner
+
+Passed the shared DE25 build with **+0.469 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and four MRAs.
+
+## Mega Zone
+
+Passed the shared DE25 build with **+0.190 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and six MRAs.
+
+## Meikyu Jima
+
+Passed the shared DE25 build with **+0.419 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and one MRA.
+
+## Midnight Resistance
+
+Passed the shared DE25 build with **+0.422 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF, four MRAs, and the PicoBlaze payload those MRAs load. JTFRAME generated the payload using `opbasm` restored from the local JTFRAME image.
+
+## Mikie
+
+Passed the shared DE25 build with **+0.160 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and four MRAs.
+
+## Moo Mesa
+
+The core configuration defines `JTFRAME_SKIP` for all targets. `xjtcore.sh` exited successfully without running Quartus or producing a ZIP. The queue continued to `mx5k`. [Core macros](../../../../cores/moo/cfg/macros.def#L2)
+
+## MX5000
+
+Passed the shared DE25 build with **+0.400 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and three MRAs.
+
+## NARC
+
+Quartus Pro stopped parsing the TMS34010 dependency with error 17440. These modules use `default_nettype none` and declared their input data types without spelling out the net kind. The local dependency patch adds `wire` to 315 input declarations in the 25 RTL files selected for NARC. Verilator lint and the status-register and register-file tests passed. [First affected declaration](../../../tms34010/rtl/core/tms34010_status_reg.sv#L31)
+
+After the patch, Quartus compiled the core. TimeQuest reported **−9.690 ns** of setup slack from SDRAM input `DRAM_DQ[1]` to `u_io|dout[1]`, and **−0.423 ns** from `hdmi_switch|ack_meta[1]` to `HDMI_TX_D[12]` on native HDMI. The timing reports were saved and the queue continued to Nemesis.
+
+## Nemesis
+
+Quartus Pro reported error 17440 under `default_nettype none` in the core modules and the shared game port include. The patch declares the input and output nets explicitly in the affected Nemesis modules, the common port include, and the template that generates the memory ports. JTFRAME's `go test ./mem` passed with the updated port declarations. [Common game ports](../../hdl/inc/jtframe_common_ports.inc) · [Generated memory ports](../../hdl/inc/ports.v)
+
+After the patch, the build passed with **+0.168 ns setup slack** and **+0.000 ns hold slack**. The verified ZIP contains the RBF and two MRAs. The queue moved the logs, timing reports, and build database to the Mac before starting `ngp`.
+
+## Ninja Gaiden
+
+Passed the shared DE25 build with **+0.493 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and five MRAs. The queue moved the logs, timing report, and build database to the Mac before starting `outrun`.
+
+## Neo Geo Pocket
+
+Passed the shared DE25 build with **+0.444 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and one MRA. The queue moved its logs, timing report, and build database to the Mac before starting Neo Geo Pocket Color.
+
+## Neo Geo Pocket Color
+
+Passed the shared DE25 build with **+0.436 ns setup slack** and **+0.000 ns hold slack**. JTFRAME generated one MRA. The MRA generator noted that `parse.main` does not select a highlighted MRA. The build needed no HDL fixes, and the verified ZIP contains the RBF and the generated MRA. The queue moved the logs, timing report, and build database to the Mac before starting `ninja`.
+
+## Pac-Land
+
+An earlier fit placed the platform PLL in the HPS LPDDR tile. The resulting core expected different ARM I/O and LPDDR4 settings from the Menu boot image, so packaging rejected it. The board pin script now fixes the platform PLL at the validated site. The subsequent Pac-Land build passed with **+0.202 ns setup slack** and **+0.000 ns hold slack**. Its verified ZIP contains the RBF and six MRAs. [Platform PLL placement](hdl/sys/sys.tcl)
+
+## Out Run
+
+Quartus compiled the core. TimeQuest reported **−0.008 ns** of setup slack from SDRAM input `DRAM_DQ[1]` to `dout[1]` on the game clock. The timing report was saved and the queue continued to Pac-Land.
+
+## Renegade / Kunio-kun
+
+Passed the shared DE25 build with **+0.460 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and four MRAs.
+
+## Rastan
+
+Quartus compiled the core. TimeQuest reported **−1.246 ns** of setup slack on the SDRAM read path. The timing report was saved and the queue continued to `riders`.
+
+## RoboCop
+
+The first build stopped at Quartus error 22556 in the 2 KiB RAM shared by the main CPU and the HuC6280. Both sides read and write on separate clocks. The local fix moves the HuC6280's 24 MHz port to port 0 and the main CPU's 48 MHz port to port 1. Each CPU's address, write data, write enable, and read result move with its clock. The RAM uses the same `CLK0_HALF_RATE` option as Ajax. [Shared RAM instance](../../../../cores/cop/hdl/jtcop_prot.v#L198) · [Clock wiring](../../../../cores/cop/hdl/jtcop_game.v#L409)
+
+Simulation matched the original port access edges and readback in both directions. Quartus then inferred the shared RAM, and the build passed with **+0.417 ns setup slack** and **+0.000 ns hold slack**. The verified ZIP contains the RBF and ten MRAs.
+
+## Space Harrier
+
+Quartus compiled the core, but the SDRAM read path from `DRAM_DQ[1]` to the controller's `dout[1]` register missed setup by **0.123 ns**. The timing reports were saved and the queue continued to Karnov.
+
+## System 18
+
+The local syntax fix spells out the 16-element `tilebanks` array as `[0:15]` in a Verilog source file. The number of entries and their indexes are the same. A full DE25 build with this change is pending. [Tile bank declaration](../../../../cores/s18/hdl/jts18_video.v#L113)
+
+## The Final Round
+
+Passed the shared DE25 build with **+0.187 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and two MRAs.
+
+## Twin Cobra
+
+Quartus compiled the core. TimeQuest reported **−5.889 ns** of setup slack on the SDRAM read path from `DRAM_DQ[6]` to `dout[6]` on the 56 MHz game clock. It counted 16 failing endpoints in that clock group. The timing reports were saved and the queue continued to Renegade.
+
+## Wardner
+
+An earlier build selected the expected 56 MHz SDRAM clock and stopped at the shared M9K hint. Commit `760b5e4` addresses that particular error. Wardner still needs a full build with the change.
+
+## ngp
+
+Passed the shared DE25 build with **+0.444 ns setup slack** and **+0.000 ns hold slack**. The core needed no code edits. The verified ZIP contains the RBF and 1 MRAs.
+
+## ngpc
+
+Passed the shared DE25 build with **+0.436 ns setup slack** and **+0.000 ns hold slack**. The core needed no code edits. The verified ZIP contains the RBF and 1 MRAs.
+
+## ninja
+
+Passed the shared DE25 build with **+0.493 ns setup slack** and **+0.000 ns hold slack**. The core needed no code edits. The verified ZIP contains the RBF and 5 MRAs.
+
+## paclan
+
+Passed the shared DE25 build with **+0.202 ns setup slack** and **+0.000 ns hold slack**. The core needed no code edits. The verified ZIP contains the RBF and 6 MRAs.
+
+## pang
+
+Passed the shared DE25 build with **+0.488 ns setup slack** and **+0.000 ns hold slack**. The core needed no code edits. The verified ZIP contains the RBF and 13 MRAs. The queue moved the logs, timing report, and build database to the Mac before starting Parodius.
+
+## paroda
+
+Passed the shared DE25 build with **+0.425 ns setup slack** and **+0.000 ns hold slack**. The core needed no code edits. The verified ZIP contains the RBF and seven MRAs. The queue moved the logs, timing report, and build database to the Mac before starting `pinpon`.
+
+## pinpon
+
+Passed the shared DE25 build with **+0.146 ns setup slack** and **+0.000 ns hold slack**. The core needed no code edits. The verified ZIP contains the RBF and one MRA. The queue moved the logs, timing report, and build database to the Mac before starting `pktgal`.
+
+## Puckman / Galaga hardware
+
+Passed the shared DE25 build with **+0.437 ns setup slack** and **+0.000 ns hold slack**. The build needed no core-specific edits. The verified ZIP contains the RBF and seven MRAs.
+
+## pktgal
+
+Passed the shared DE25 build with **+0.437 ns setup slack** and **+0.000 ns hold slack**. The core needed no code edits. The verified ZIP contains the RBF and 7 MRAs.
+
+## prmr
+
+The build first stopped because `modules/jt539` was unavailable; after initializing the pinned submodule at `a8cc904a9bbee6782e7470c9593d9febccee1a66`, Quartus found a syntax error in `jtprmr_video.v`: the multi-statement `sort_glfgreat` function lacked `begin`/`end`. Adding those delimiters fixed parsing without changing the function logic. The build passed with **+0.467 ns setup slack** and **+0.000 ns hold slack**. The verified ZIP contains the RBF and 2 MRAs. The game's displayed name has not been identified.
+
+## riders
+
+Quartus initially stopped in parsing. In `jtriders_main.v`, the constant net initializer on `adc` was replaced with a separate continuous assignment. In `jtriders_video.v`, a `begin` and `end` were added around the existing multi-statement function body. Both changes preserve the original logic. Quartus then passed with **+0.484 ns setup slack** and **+0.000 ns hold slack**. The verified ZIP contains the RBF and 26 MRAs. [Main module](../../../../cores/riders/hdl/jtriders_main.v) · [Video function](../../../../cores/riders/hdl/jtriders_video.v)
+
+## rastan
+
+The retry with `jt539` completed Quartus full compilation, fit, timing analysis, and assembly, but the JTFRAME timing gate rejected the build. Its two setup failures were recorded and the reports archived. No release RBF/MRA ZIP was produced.
+
+- **-1.246 ns** on `Setup 'core|game_clocks_outclk0'`.
+
+## roadf
+
+Passed the shared DE25 build with **+0.134 ns setup slack** and **+0.000 ns hold slack**. Its 6809 CPU RAM shares the faster DMA clock on DE25; a clock enable selects the aligned CPU edges so Quartus can infer the RAM as a single-clock M20K. The `CLK0_HALF_RATE` setting is passed through `jtframe_sys6809_dma` and only affects the DE25 family path. The verified ZIP contains the RBF and 5 MRAs. Retry logs and the two failed experiments are kept under `release/de25-roadf-760b5e4-*`.
+
+## roc
+
+Passed the shared DE25 build with **+0.148 ns setup slack** and **+0.000 ns hold slack**. The core needed no code edits. The verified ZIP contains the RBF and 2 MRAs.
+
+## roller
+
+Passed the shared DE25 build with **+0.422 ns setup slack** and **+0.000 ns hold slack**. The core needed no code edits. The verified ZIP contains the RBF and 3 MRAs.
+
+## rumble
+
+Passed the shared DE25 build with **+0.420 ns setup slack** and **+0.000 ns hold slack**. The core needed no code edits. The verified ZIP contains the RBF and 4 MRAs.
+
+## rungun
+
+Quartus compiled the core and reported the following timing failures. The timing reports were saved and the queue continued.
+
+- **-9.845 ns** on `Setup 'core|game_clocks_outclk3'`.
+- **-0.624 ns** on `Setup 'DE25_HDMI_NATIVE'`.
+
+This retry used the pinned `jt539` submodule at `a8cc904a9bbee6782e7470c9593d9febccee1a66`. Reports are in `release/de25-rungun-760b5e4-jt539`.
+
+## s16
+
+Quartus compiled the core and reported the following timing failures. The timing reports were saved and the queue continued.
+
+- **-0.155 ns** on `Setup 'core|game_clocks_outclk0'`.
+
+## s16b
+
+Quartus compiled the core and reported the following timing failures. The timing reports were saved and the queue continued.
+
+- **-0.085 ns** on `Setup 'core|game_clocks_outclk0'`.
+
+## s18
+
+Passed the DE25 build with **+0.458 ns setup slack** and **+0.000 ns hold slack**. The build used the syntax-only array-bound fix in `cores/s18/hdl/jts18_video.v`. The verified ZIP contains the RBF and 30 MRAs.
+
+## sarms
+
+Passed the DE25 build with **+0.388 ns setup slack** and **+0.000 ns hold slack**. No source fixes were needed. The verified ZIP contains the RBF and 4 MRAs.
+
+## sbaskt
+
+Passed the DE25 build with **+0.166 ns setup slack** and **+0.000 ns hold slack**. No source fixes were needed. The verified ZIP contains the RBF and 4 MRAs.
+
+## sectnz
+
+Passed the DE25 build with **+0.438 ns setup slack** and **+0.000 ns hold slack**. No source fixes were needed. The verified ZIP contains the RBF and 7 MRAs.
+
+## sf
+
+Passed the DE25 build with **+0.407 ns setup slack** and **+0.000 ns hold slack**. No source fixes were needed. The verified ZIP contains the RBF and 4 MRAs.
+
+## shanon
+
+Quartus compiled the core and reported the following timing failures. The timing reports were saved and the queue continued.
+
+- **-0.039 ns** on `Setup 'core|game_clocks_outclk0'`.
+
+## shouse
+
+Passed the DE25 build with **+0.161 ns setup slack** and **+0.000 ns hold slack**. No source fixes were needed. The verified ZIP contains the RBF and 39 MRAs.
+
+## simson
+
+Passed the DE25 build with **+0.434 ns setup slack** and **+0.000 ns hold slack**. No source fixes were needed. The verified ZIP contains the RBF and 22 MRAs.
+
+## skykid
+
+Passed the DE25 build with **+0.184 ns setup slack** and **+0.000 ns hold slack**. No source fixes were needed. The verified ZIP contains the RBF and 5 MRAs.
+
+## slap
+
+Passed the DE25 build with **+0.437 ns setup slack** and **+0.000 ns hold slack**. No source fixes were needed. The verified ZIP contains the RBF and 5 MRAs.
+
+## slyspy
+
+Passed the DE25 build with **+0.458 ns setup slack** and **+0.000 ns hold slack**. No source fixes were needed. The verified ZIP contains the RBF and 5 MRAs.
+
+## taitox
+
+Passed the DE25 build with **+0.397 ns setup slack** and **+0.000 ns hold slack** after a syntax-only fix in `cores/taitox/hdl/jttaitox_game.v`: the initialized `ram_ok` net declaration was rewritten as a separate continuous assignment. The verified ZIP contains the RBF and 5 MRAs.
+
+## thundr
+
+Passed the DE25 build with **+0.178 ns setup slack** and **+0.000 ns hold slack**. No source fixes were needed. The verified ZIP contains the RBF and 5 MRAs.
+
+## tmnt
+
+Passed the DE25 build with **+0.372 ns setup slack** and **+0.000 ns hold slack**. No source fixes were needed. The verified ZIP contains the RBF and 15 MRAs.
+
+## toki
+
+Passed the DE25 build with **+0.490 ns setup slack** and **+0.000 ns hold slack**. No source fixes were needed. The verified ZIP contains the RBF and 7 MRAs.
+
+## tora
+
+Passed the DE25 build with **+0.450 ns setup slack** and **+0.000 ns hold slack**. No source fixes were needed. The verified ZIP contains the RBF and 11 MRAs.
+
+## track
+
+Passed the DE25 build on seed 0 with **+0.137 ns setup slack**, **+0.000 ns hold slack**, and **+7.279 ns recovery slack**. The first attempt failed with Quartus Error 22556 because Agilex 5 cannot infer Track’s 2 KiB NVRAM as dual-clock true dual-port RAM. The core opts into the existing `.CLK0_HALF_RATE(1)` RAM mode on `u_cpu` in `cores/track/hdl/jttrack_main.v`; this clocks both RAM ports from the faster clock and enables the CPU port on every other edge. A focused RTL comparison reported identical outputs over 6,145 fast-clock edges. Hardware behavior is not yet verified. The verified ZIP `release/jttrack-de25-760b5e4-half-rate.zip` contains the RBF and 4 MRAs. The successful run trace is merged into the cumulative Quartus file-open inventory.
+
+## trojan
+
+Passed the DE25 build with **+0.484 ns setup slack** and **+0.000 ns hold slack**. No source fixes were needed. The verified ZIP contains the RBF and 5 MRAs.
+
+## twin16
+
+Passed the DE25 build with **+0.167 ns setup slack** and **+0.000 ns hold slack**. No source fixes were needed. The verified ZIP contains the RBF and 7 MRAs.
+
+## vigil
+
+Passed the DE25 build on seed 0 with **+0.204 ns setup slack** and **+0.000 ns hold slack**. No source fixes were needed. The verified ZIP `release/jtvigil-de25-760b5e4.zip` contains the RBF and 7 MRAs; the Quartus file-open trace is merged into the cumulative inventory.
+
+## vlfied
+
+Quartus completed full compilation, but the timing gate failed on seed 0: **-1.267 ns setup slack**, **+0.000 ns hold slack**, and **+6.968 ns recovery slack**. The timing reports and build database are archived under `release/de25-vlfied-760b5e4-timing`; no release ZIP was produced. Its file-open trace is merged into the cumulative inventory. The queue continued because this is a timing failure.
+
+## wardnr
+
+Quartus completed full compilation, but the timing gate failed on seed 0: **-5.879 ns setup slack**, **+0.000 ns hold slack**, and **+7.050 ns recovery slack**. The timing reports and build database are archived under `release/de25-wardnr-760b5e4-timing`; no release ZIP was produced. Its file-open trace is merged into the cumulative inventory. The queue continued because this is a timing failure.
+
+## wc
+
+Passed the DE25 build on seed 0 with **+0.180 ns setup slack**, **+0.000 ns hold slack**, and **+7.198 ns recovery slack**. No source fixes were needed. The verified ZIP `release/jtwc-de25-760b5e4.zip` contains the RBF and 6 MRAs; the Quartus file-open trace is merged into the cumulative inventory.
+
+## wwfss
+
+Passed the DE25 build on seed 0 with **+0.496 ns setup slack**, **+0.000 ns hold slack**, and **+6.696 ns recovery slack**. No source fixes were needed. The verified ZIP `release/jtwwfss-de25-760b5e4.zip` contains the RBF and 6 MRAs; the Quartus file-open trace is merged into the cumulative inventory.
+
+## xmen
+
+Passed the DE25 build on seed 0 with **+0.488 ns setup slack**, **+0.000 ns hold slack**, and **+6.745 ns recovery slack**. No source fixes were needed. The verified ZIP `release/jtxmen-de25-760b5e4.zip` contains the RBF and 11 MRAs; the Quartus file-open trace is merged into the cumulative inventory.
+
+## yiear
+
+Passed the DE25 build on seed 0 with **+0.174 ns setup slack**, **+0.000 ns hold slack**, and **+6.890 ns recovery slack**. No source fixes were needed. The verified ZIP `release/jtyiear-de25-760b5e4.zip` contains the RBF and 2 MRAs; the Quartus file-open trace is merged into the cumulative inventory.

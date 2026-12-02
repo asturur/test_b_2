@@ -2133,13 +2133,13 @@ func Test_mem_ports_template_emits_cache_write_ports(t *testing.T) {
 	out := verilog.String()
 
 	checks := []string{
-		"input    [31:0] tiles_wr_data,",
-		"output          tiles_wr_rd,",
-		"output   [21:2] tiles_wr_addr,",
-		"input           tiles_wr_ok,",
-		"output          tiles_wr_we,",
-		"output   [31:0] tiles_wr_din,",
-		"output   [3:0] tiles_wr_dsn,",
+		"input wire    [31:0] tiles_wr_data,",
+		"output wire          tiles_wr_rd,",
+		"output wire   [21:2] tiles_wr_addr,",
+		"input wire           tiles_wr_ok,",
+		"output wire          tiles_wr_we,",
+		"output wire   [31:0] tiles_wr_din,",
+		"output wire   [3:0] tiles_wr_dsn,",
 	}
 	for _, each := range checks {
 		if !strings.Contains(out, each) {
@@ -2184,9 +2184,9 @@ func Test_mem_ports_template_emits_cache_flush_ports(t *testing.T) {
 	out := verilog.String()
 
 	checks := []string{
-		"input           tiles_wr_flushing,",
-		"input           tiles_wr_flush_done,",
-		"output          tiles_wr_flush,",
+		"input wire           tiles_wr_flushing,",
+		"input wire           tiles_wr_flush_done,",
+		"output wire          tiles_wr_flush,",
 	}
 	for _, each := range checks {
 		if !strings.Contains(out, each) {
@@ -2232,8 +2232,8 @@ func Test_mem_ports_template_uses_wide_cache_addr_ranges(t *testing.T) {
 	out := verilog.String()
 
 	checks := []string{
-		"output   [21:3] line64_addr,",
-		"output   [21:4] line128_addr,",
+		"output wire   [21:3] line64_addr,",
+		"output wire   [21:4] line128_addr,",
 	}
 	for _, each := range checks {
 		if !strings.Contains(out, each) {
@@ -2270,8 +2270,8 @@ func Test_mem_ports_template_uses_full_range_cache_addr_ranges(t *testing.T) {
 	out := verilog.String()
 
 	checks := []string{
-		"output   [24:1] full16_addr,",
-		"output   [24:2] full32_addr,",
+		"output wire   [24:1] full16_addr,",
+		"output wire   [24:2] full32_addr,",
 	}
 	for _, each := range checks {
 		if !strings.Contains(out, each) {

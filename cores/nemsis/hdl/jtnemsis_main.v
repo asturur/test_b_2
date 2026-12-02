@@ -30,65 +30,65 @@ You can read the whole license file at http://www.gnu.org/licenses/
 
 module jtnemsis_main
 (
-    input         rst,
-    input         clk,
-    input         pxl_cen,
-    input         cen_9,
-    input         vblank,       // Existing preLVBL_n polarity: high while blank.
-    input         v256,
-    input         scanline_zero,
-    input         clk6,         // Physical 6 MHz clock level, not an enable.
-    input         h1_n,
-    input         h2,
+    input         wire rst,
+    input         wire clk,
+    input         wire pxl_cen,
+    input         wire cen_9,
+    input         wire vblank,       // Existing preLVBL_n polarity: high while blank.
+    input         wire v256,
+    input         wire scanline_zero,
+    input         wire clk6,         // Physical 6 MHz clock level, not an enable.
+    input         wire h1_n,
+    input         wire h2,
 
-    output        chacs_n,
-    output        rw_n,
-    output        uds_n,
-    output        lds_n,
-    output        inter_non,
-    output        resolution_288_256,
-    output        vflip,
-    output        hflip,
-    output        objram_n,
-    output        vcs2,
-    output        vcs1,
-    output        vzcs,
+    output        wire chacs_n,
+    output        wire rw_n,
+    output        wire uds_n,
+    output        wire lds_n,
+    output        wire inter_non,
+    output        wire resolution_288_256,
+    output        wire vflip,
+    output        wire hflip,
+    output        wire objram_n,
+    output        wire vcs2,
+    output        wire vcs1,
+    output        wire vzcs,
 
-    output [17:1] main_addr,
-    output        main_cs,      // Active high SDRAM request.
-    input  [15:0] main_data,
-    input         main_ok,
+    output wire [17:1] main_addr,
+    output        wire main_cs,      // Active high SDRAM request.
+    input  wire [15:0] main_data,
+    input         wire main_ok,
 
-    output        sound_on_n,
-    output        data_n,
-    output [ 7:0] sound_db,
+    output        wire sound_on_n,
+    output        wire data_n,
+    output wire [ 7:0] sound_db,
 
-    output [15:1] video_addr,
-    input  [15:0] video_din,    // Data entering main from the video bus.
-    output [15:0] video_dout,   // Data driven from main onto the video bus.
-    output [11:1] pal_cpu_addr,
-    output [15:0] pal_cpu_din,
-    output [ 1:0] pal_cpu_we,
-    input  [15:0] pal_cpu_dout,
-    input  [15:0] pal_video_dout,
+    output wire [15:1] video_addr,
+    input  wire [15:0] video_din,    // Data entering main from the video bus.
+    output wire [15:0] video_dout,   // Data driven from main onto the video bus.
+    output wire [11:1] pal_cpu_addr,
+    output wire [15:0] pal_cpu_din,
+    output wire [ 1:0] pal_cpu_we,
+    input  wire [15:0] pal_cpu_dout,
+    input  wire [15:0] pal_video_dout,
 
     output reg [ 4:0] red,
     output reg [ 4:0] green,
     output reg [ 4:0] blue,
 
-    input  [ 7:0] joystick1,
-    input  [ 7:0] joystick2,
-    input         konamigt,
-    input  [ 6:0] steering,
-    input  [ 1:0] coin,
-    input  [ 1:0] cab_1p,
-    input  [23:0] dipsw,
-    input         service,
-    input         dip_pause,
+    input  wire [ 7:0] joystick1,
+    input  wire [ 7:0] joystick2,
+    input         wire konamigt,
+    input  wire [ 6:0] steering,
+    input  wire [ 1:0] coin,
+    input  wire [ 1:0] cab_1p,
+    input  wire [23:0] dipsw,
+    input         wire service,
+    input         wire dip_pause,
 
-    input  [ 7:0] debug_bus,
-    output [ 7:0] st_dout,
-    input  [ 3:0] ioctl_addr
+    input  wire [ 7:0] debug_bus,
+    output wire [ 7:0] st_dout,
+    input  wire [ 3:0] ioctl_addr
     `ifdef JTFRAME_IOCTL_RD
     , output [ 7:0] ioctl_din
     `endif

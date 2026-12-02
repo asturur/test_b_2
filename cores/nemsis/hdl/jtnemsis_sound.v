@@ -28,38 +28,38 @@ You can read the whole license file at http://www.gnu.org/licenses/
 `default_nettype none
 
 module jtnemsis_sound(
-    input         rst,
-    input         clk,             // 48 MHz
-    input         cen_3p5,
-    input         cen_1p7,
-    input         audio_div_cen,
-    input         cpu_cen,         // generated audio ROM wait enable
+    input         wire rst,
+    input         wire clk,             // 48 MHz
+    input         wire cen_3p5,
+    input         wire cen_1p7,
+    input         wire audio_div_cen,
+    input         wire cpu_cen,         // generated audio ROM wait enable
 
-    input  [ 7:0] main_db,         // Sound input data (DATA Bus 0-7)
-    input         data_n,          // Sound request (/DATA)
-    input         sound_on_n,      // Sound On (/SOUND_ON)
+    input  wire [ 7:0] main_db,         // Sound input data (DATA Bus 0-7)
+    input         wire data_n,          // Sound request (/DATA)
+    input         wire sound_on_n,      // Sound On (/SOUND_ON)
 
-    output        z80_cs,
-    output [13:0] z80_addr,
-    input  [ 7:0] z80_data,
+    output        wire z80_cs,
+    output wire [13:0] z80_addr,
+    input  wire [ 7:0] z80_data,
 
-    output [ 7:0] wav1_addr,
-    output [ 7:0] wav1_vol_addr,
-    output [ 7:0] wav2_addr,
-    output [ 7:0] wav2_vol_addr,
-    input  [ 3:0] wav1_data,
-    input  [ 7:0] wav1_vol_data,
-    input  [ 3:0] wav2_data,
-    input  [ 7:0] wav2_vol_data,
+    output wire [ 7:0] wav1_addr,
+    output wire [ 7:0] wav1_vol_addr,
+    output wire [ 7:0] wav2_addr,
+    output wire [ 7:0] wav2_vol_addr,
+    input  wire [ 3:0] wav1_data,
+    input  wire [ 7:0] wav1_vol_data,
+    input  wire [ 3:0] wav2_data,
+    input  wire [ 7:0] wav2_vol_data,
 
-    output [ 9:0] ay7e,
-    output [ 9:0] ay8e,
-    output [ 7:0] wav1,
-    output [ 7:0] wav2,
-    output        rc33_en,
-    output        rc47_en,
+    output wire [ 9:0] ay7e,
+    output wire [ 9:0] ay8e,
+    output wire [ 7:0] wav1,
+    output wire [ 7:0] wav2,
+    output        wire rc33_en,
+    output        wire rc47_en,
 
-    input  [ 7:0] debug_bus,
+    input  wire [ 7:0] debug_bus,
     output reg [7:0] st_dout
 );
 

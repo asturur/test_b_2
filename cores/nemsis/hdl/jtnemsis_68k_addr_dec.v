@@ -28,10 +28,10 @@ You can read the whole license file at http://www.gnu.org/licenses/
 `default_nettype none
 
 module jtnemsis_68k_addr_dec(
-    input        as_n,
-    input        lds_n,
-    input        uds_n,
-    input [23:1] cpu_addr,
+    input        wire as_n,
+    input        wire lds_n,
+    input        wire uds_n,
+    input wire [23:1] cpu_addr,
 
     output reg   prom_cs_n,
     output reg   chara,
