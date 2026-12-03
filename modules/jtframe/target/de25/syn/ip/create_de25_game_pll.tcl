@@ -21,6 +21,8 @@ set shifted_base_phase 5500
 if {$base_mhz == 50.3496} {
     # Give the base-rate SDRAM read more time while retaining write setup.
     set shifted_base_phase 5275
+} elseif {$base_mhz == 53.368} {
+    set shifted_base_phase 5143
 }
 set phases [list 0 $shifted_base_phase 0 0 5500 $inverted_base_phase [expr {500000.0 / $doubled}]]
 
