@@ -20,16 +20,19 @@ module video_mixer
 #(
 	parameter LINE_LENGTH  = 768,
 	parameter HALF_DEPTH   = 0,
-	parameter GAMMA        = 0
+	parameter GAMMA        = 0,
+	parameter HSIZE_STEP   = 64,
+	localparam DWIDTH      = HALF_DEPTH ? 3 : 7
 )
 (
-	input            CLK_VIDEO, // should be multiple by (ce_pix*4)
+	input            CLK_VIDEO,
 	output reg       CE_PIXEL,  // output pixel clock enable
 
 	input            ce_pix,    // input pixel clock or clock_enable
 
 	input            scandoubler,
-	input            hq2x, 	    // high quality 2x scaling
+	input      [4:0] hsize,
+	output reg [27:0] NATIVE_VIDEO,
 
 	inout     [21:0] gamma_bus,
 
@@ -59,7 +62,6 @@ module video_mixer
 	output reg       VGA_DE
 );
 
-localparam DWIDTH = HALF_DEPTH ? 3 : 7;
 localparam DWIDTH_SD = GAMMA ? 7 : DWIDTH;
 localparam HALF_DEPTH_SD = GAMMA ? 0 : HALF_DEPTH;
 
@@ -141,14 +143,17 @@ endgenerate
 wire [DWIDTH_SD:0] R_sd;
 wire [DWIDTH_SD:0] G_sd;
 wire [DWIDTH_SD:0] B_sd;
-wire hs_sd, vs_sd, hb_sd, vb_sd, ce_pix_sd;
+wire hs_sd, vs_sd, hb_sd, vb_sd, ce_pix_sd, buffered;
 
-scandoubler #(.LENGTH(LINE_LENGTH), .HALF_DEPTH(HALF_DEPTH_SD)) sd
+scandoubler #(.LENGTH(LINE_LENGTH), .HALF_DEPTH(HALF_DEPTH_SD), .HSIZE_STEP(HSIZE_STEP)) sd
 (
 	.clk_vid(CLK_VIDEO),
-	.hq2x(hq2x),
 
 	.ce_pix(ce_pix),
+	.double_scan(scandoubler),
+	.resize(hsize[4]),
+	.scale(hsize[3:0]),
+	.use_buffer(buffered),
 	.hs_in(hs_g),
 	.vs_in(vs_g),
 	.hb_in(hb_g),
@@ -167,16 +172,28 @@ scandoubler #(.LENGTH(LINE_LENGTH), .HALF_DEPTH(HALF_DEPTH_SD)) sd
 	.b_out(B_sd)
 );
 
-wire [DWIDTH_SD:0] rt = (scandoubler ? R_sd : R_gamma);
-wire [DWIDTH_SD:0] gt = (scandoubler ? G_sd : G_gamma);
-wire [DWIDTH_SD:0] bt = (scandoubler ? B_sd : B_gamma);
+// ASCal takes the gamma-corrected source before either CRT effect.
+always @(posedge CLK_VIDEO) begin
+	NATIVE_VIDEO[27] <= ce_pix;
+	if (ce_pix) begin
+		NATIVE_VIDEO[26:24] <= {hs_g,vs_g,!(hb_g || vb_g)};
+		if (HALF_DEPTH_SD)
+			NATIVE_VIDEO[23:0] <= {R_gamma,R_gamma,G_gamma,G_gamma,B_gamma,B_gamma};
+		else
+			NATIVE_VIDEO[23:0] <= {R_gamma,G_gamma,B_gamma};
+	end
+end
+
+wire [DWIDTH_SD:0] rt = buffered ? R_sd : R_gamma;
+wire [DWIDTH_SD:0] gt = buffered ? G_sd : G_gamma;
+wire [DWIDTH_SD:0] bt = buffered ? B_sd : B_gamma;
 
 always @(posedge CLK_VIDEO) begin
 	reg [7:0] r,g,b;
 	reg hde,vde,hs,vs, old_vs;
 	reg old_hde;
 	reg old_ce;
-	reg ce_osc, fs_osc;
+	reg ce_osc, fs_osc, pixel_commit;
 	
 	old_ce <= ce_pix;
 	ce_osc <= ce_osc | (old_ce ^ ce_pix);
@@ -187,7 +204,8 @@ always @(posedge CLK_VIDEO) begin
 		ce_osc <= 0;
 	end
 
-	CE_PIXEL <= scandoubler ? ce_pix_sd : fs_osc ? (~old_ce & ce_pix) : ce_pix;
+	pixel_commit <= buffered ? ce_pix_sd : fs_osc ? (~old_ce & ce_pix) : ce_pix;
+	CE_PIXEL <= pixel_commit;
 
 	if(!GAMMA && HALF_DEPTH) begin
 		r <= {rt,rt};
@@ -200,12 +218,12 @@ always @(posedge CLK_VIDEO) begin
 		b <= bt;
 	end
 
-	hde <= scandoubler ? ~hb_sd : ~hb_g;
-	vde <= scandoubler ? ~vb_sd : ~vb_g;
-	vs  <= scandoubler ?  vs_sd :  vs_g;
-	hs  <= scandoubler ?  hs_sd :  hs_g;
+	hde <= buffered ? ~hb_sd : ~hb_g;
+	vde <= buffered ? ~vb_sd : ~vb_g;
+	vs  <= buffered ?  vs_sd :  vs_g;
+	hs  <= buffered ?  hs_sd :  hs_g;
 
-	if(CE_PIXEL) begin
+	if(pixel_commit) begin
 		VGA_R <= r;
 		VGA_G <= g;
 		VGA_B <= b;

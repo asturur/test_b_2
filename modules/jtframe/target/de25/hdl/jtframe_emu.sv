@@ -72,8 +72,9 @@ module emu
     output        VGA_DISABLE, // analog out is off
     output  [4:0] VGA_HSIZE,   // { enable, signed scale }, analogue branch only
 `ifdef JTFRAME_CRT480I
-    // the core's native picture for the HDMI scaler; VGA_* is native or 480i (MRA mod bit 18)
     output        CRT480I_ON,
+`endif
+    // The HDMI scaler always uses the source ahead of CRT processing.
     output        NATIVE_CE,
     output  [7:0] NATIVE_R,
     output  [7:0] NATIVE_G,
@@ -81,7 +82,6 @@ module emu
     output        NATIVE_HS,
     output        NATIVE_VS,
     output        NATIVE_DE,
-`endif
 
     input  [11:0] HDMI_WIDTH,
     input  [11:0] HDMI_HEIGHT,
@@ -646,16 +646,8 @@ u_frame(
     .hdmi_width     ( HDMI_WIDTH     ),
     .hdmi_height    ( HDMI_HEIGHT    ),
 `ifdef JTFRAME_CRT480I
-    // native picture to the HDMI scaler; native or 480i to the analog output
-    .scan2x_r       ( NATIVE_R       ),
-    .scan2x_g       ( NATIVE_G       ),
-    .scan2x_b       ( NATIVE_B       ),
-    .scan2x_hs      ( NATIVE_HS      ),
-    .scan2x_vs      ( NATIVE_VS      ),
+    // Direct Video selects the CRT stream or the 480i converter.
     .scan2x_clk     ( CLK_VIDEO      ),
-    .scan2x_cen     ( NATIVE_CE      ),
-    .scan2x_de      ( NATIVE_DE      ),
-    .scan2x_sl      (                ),
     .crt_r          ( VGA_R          ),
     .crt_g          ( VGA_G          ),
     .crt_b          ( VGA_B          ),
@@ -679,6 +671,7 @@ u_frame(
     .scan2x_sl      ( VGA_SL         ),
 `endif
     .hsize_ctl      ( VGA_HSIZE      ),
+    .scaler_video   ( {NATIVE_CE,NATIVE_HS,NATIVE_VS,NATIVE_DE,NATIVE_R,NATIVE_G,NATIVE_B} ),
     // status
     .st_addr        ( st_addr        ),
     .st_dout        ( st_dout        ),

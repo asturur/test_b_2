@@ -1380,7 +1380,7 @@ assign HDMI_TX_D  = hdmi_out_d;
 
 wire [23:0] vga_data_sl;
 wire        vga_de_sl, vga_ce_sl, vga_vs_sl, vga_hs_sl;
-scanlines #(0) VGA_scanlines
+scanlines VGA_scanlines
 (
 	.clk(clk_vid),
 

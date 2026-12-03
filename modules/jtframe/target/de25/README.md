@@ -28,7 +28,9 @@ quartus_sh --flow compile jtgng
 The exported `scripts/` contains the same timing gate and HPS-first
 converter used by the normal runner.
 
-The board sources come from MiSTer-DE25-Nano revision `4b2aef2cd3656099155e87fe2468ae80a3db83de`. The `hdl/sys/sys_top.sv` file defines the active top, `de25_mister_top`. It instantiates the JTFRAME `emu` on the shared framework's 46-bit HPS bus. The standalone copy’s `sys/` contains the DE25 target’s local MiSTer framework sources. The manifest selects the framework modules used by the persona. The OSD incorporates the platform's Menu patches 0006, 0007 and 0009 through 0011. The clocked HQ2x output is declared as a register.
+The board sources come from MiSTer-DE25-Nano revision `4b2aef2cd3656099155e87fe2468ae80a3db83de`. The `hdl/sys/sys_top.sv` file defines the active top, `de25_mister_top`. It instantiates the JTFRAME `emu` on the shared framework's 46-bit HPS bus. The standalone copy’s `sys/` contains the DE25 target’s local MiSTer framework sources. The manifest selects the framework modules used by the persona. The OSD incorporates the platform's Menu patches 0006, 0007 and 0009 through 0011.
+
+Direct Video uses the CRT path. Scan doubling replays each game line twice, and CRT horizontal scaling changes the read cadence of that same line buffer. Scanlines are available at 0%, 25%, 75%, and 100% dimming. ASCal takes the source before these CRT effects. The optional 480i converter retains its own timing controls.
 
 ## Game clocks
 
