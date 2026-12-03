@@ -9,11 +9,20 @@ add_instance system_pll altera_iopll 21.0.0
 set_instance_parameter_value system_pll gui_reference_clock_frequency $ref_mhz
 set_instance_parameter_value system_pll gui_number_of_clocks 7
 
-# Unshifted base, half and doubled clocks. Each SDRAM rate has the board
-# phase offset and a half-period output to replace Cyclone V's altddio_out.
+# Unshifted base, half and doubled clocks, with separate SDRAM outputs.
 set doubled [expr {$base_mhz * 2}]
 set rates [list $base_mhz $base_mhz [expr {$base_mhz / 2}] $doubled $doubled $base_mhz $doubled]
-set phases [list 0 5500 0 0 5500 [expr {500000.0 / $base_mhz}] [expr {500000.0 / $doubled}]]
+set inverted_base_phase [expr {500000.0 / $base_mhz}]
+if {$base_mhz == 56.0} {
+    # Keep the following burst word away from the controller's read edge.
+    set inverted_base_phase [expr {$inverted_base_phase + 3000}]
+}
+set shifted_base_phase 5500
+if {$base_mhz == 50.3496} {
+    # Give the base-rate SDRAM read more time while retaining write setup.
+    set shifted_base_phase 5275
+}
+set phases [list 0 $shifted_base_phase 0 0 5500 $inverted_base_phase [expr {500000.0 / $doubled}]]
 
 add_interface refclk clock sink
 set_interface_property refclk EXPORT_OF system_pll.refclk

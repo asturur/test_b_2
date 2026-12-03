@@ -130,7 +130,7 @@ dict set ::GLOBAL_top_de25_game_pll_gen_clock_data outclk5 src refclk
 dict set ::GLOBAL_top_de25_game_pll_gen_clock_data outclk5 master ""
 dict set ::GLOBAL_top_de25_game_pll_gen_clock_data outclk5 multiply_by 168
 dict set ::GLOBAL_top_de25_game_pll_gen_clock_data outclk5 divide_by 30
-dict set ::GLOBAL_top_de25_game_pll_gen_clock_data outclk5 phase 180.000
+dict set ::GLOBAL_top_de25_game_pll_gen_clock_data outclk5 phase 240.000
 dict set ::GLOBAL_top_de25_game_pll_gen_clock_data outclk5 duty_cycle 50
 dict set ::GLOBAL_top_de25_game_pll_gen_clock_data outclk5 counter_index 5
 dict set ::GLOBAL_top_de25_game_pll_gen_clock_data outclk6 pattern __inst_name__|tennm_ph2_iopll|out_clk\[6\]
