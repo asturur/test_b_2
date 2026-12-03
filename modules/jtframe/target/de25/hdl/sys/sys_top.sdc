@@ -84,8 +84,14 @@ if {[get_collection_size $de25_jt_clocks] > 0} {
 # Each HDMI route has its own launch domain and forwarded (inverted) clock.
 # SDRAM96 selects game output 3 for clk_sys and therefore for native HDMI.
 set native_index 0
+set hdmi_delay_ns 0.0
 foreach_in_collection assignment [get_all_global_assignments -name VERILOG_MACRO] {
-    if {[string match "JTFRAME_SDRAM96=*" [lindex $assignment 2]]} { set native_index 3 }
+    set macro [lindex $assignment 2]
+    if {[string match "JTFRAME_SDRAM96=*" $macro]} { set native_index 3 }
+    if {[regexp {^DE25_HDMI_CLOCK_DELAY_TAP=([0-7])$} $macro -> tap]} {
+        # ADV7513 register 0xBA, bits 7:5. Tap 3 is zero, in 400 ps steps.
+        set hdmi_delay_ns [expr {($tap - 3) * 0.4}]
+    }
 }
 set platform_root {platform_clocks|infrastructure_pll_outclk}
 set native_master [get_clocks "core|game_clocks_outclk$native_index"]
@@ -95,8 +101,8 @@ set hdmi_bus [get_ports {HDMI_TX_D[*] HDMI_TX_DE HDMI_TX_HS HDMI_TX_VS}]
 foreach {name master} [list DE25_HDMI_NATIVE $native_master DE25_HDMI_SCALED $scaled_master] {
     create_generated_clock -name $name -master_clock $master -source [get_clock_info -targets $master] \
         -invert -add $hdmi_pin
-    set_output_delay -clock $name -reference_pin $hdmi_pin -add_delay -max 1.800 $hdmi_bus
-    set_output_delay -clock $name -reference_pin $hdmi_pin -add_delay -min -1.300 $hdmi_bus
+    set_output_delay -clock $name -reference_pin $hdmi_pin -add_delay -max [expr {1.800 - $hdmi_delay_ns}] $hdmi_bus
+    set_output_delay -clock $name -reference_pin $hdmi_pin -add_delay -min [expr {-1.300 - $hdmi_delay_ns}] $hdmi_bus
 }
 set_false_path -to $hdmi_pin
 set de25_jt_clocks [add_to_collection $de25_jt_clocks [get_clocks DE25_HDMI_NATIVE]]

@@ -598,3 +598,9 @@ SDRAM read setup and hold were **+1.654 ns** and **+0.178 ns**. SDRAM write setu
 ### cps3_112mhz_hdmi_timing_fix
 
 Testing the minimum nonzero delay on the HDMI data and sync output pins triggered a Quartus internal error while packing output registers. The build stopped before signoff. The log and file trace are in `release/de25-cps3-760b5e4_112mhz_hdmi_timing_fix`. The CPS3 trial patches are archived under `release/de25_cps3_closure`, `release/de25_cps3_project_io`, `release/de25_cps3_pad_delays`, and `release/de25_cps3_hdmi_data`.
+
+### cps3_112mhz_rxdelay_timing_fix
+
+Rebuilt at 112 MHz with the previous SDRAM and FPGA pad settings. The ADV7513 samples both HDMI routes 1.2 ns later, and TimeQuest models the same delay for setup and hold. Passed with **+0.726 ns setup** and **+0.000 ns hold**. The verified ZIP `release/jtcps3-de25-760b5e4_112mhz_rxdelay_timing_fix.zip` contains the RBF and 17 MRAs. The Quartus file trace and timing reports are in `release/de25-cps3-760b5e4_112mhz_rxdelay_timing_fix`.
+
+Direct HDMI setup improved from **−0.546 ns** to **+0.727 ns**, with **+1.172 ns** hold. Scaled HDMI has **+16.164 ns** setup and **+16.597 ns** hold. SDRAM read setup and hold were **+1.654 ns** and **+0.178 ns**. SDRAM write setup and hold were **+0.726 ns** and **+0.215 ns**. The overall 0 ns hold is on internal clocks. Direct and scaled HDMI still need a DE25 board test.

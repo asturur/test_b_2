@@ -45,6 +45,16 @@ foreach line [split $pin_text "\n"] {
     }
 }
 
+# CPS3 runs the burst SDRAM and the native HDMI output at 112 MHz.
+if {[get_current_revision] eq "jtcps3"} {
+    set_instance_assignment -name FAST_INPUT_REGISTER ON -to {DRAM_DQ[*]}
+    set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to {DRAM_DQ[*]}
+    set_instance_assignment -name FAST_OUTPUT_ENABLE_REGISTER ON -to {DRAM_DQ[*]}
+    set_instance_assignment -name INPUT_DELAY_CHAIN 24 -to {DRAM_DQ[*]}
+    set_instance_assignment -name OUTPUT_DELAY_CHAIN 15 -to HDMI_TX_CLK
+    set_global_assignment -name OPTIMIZATION_MODE "HIGH PERFORMANCE EFFORT"
+}
+
 # The ADV7513 parallel input is source-synchronous with HDMI_TX_CLK. Pack the
 # final registered pixel, data-enable, and sync stages into the Agilex I/O
 # output registers so every core gets deterministic clock-to-output timing.

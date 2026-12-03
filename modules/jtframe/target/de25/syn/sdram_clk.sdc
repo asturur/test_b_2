@@ -7,10 +7,12 @@ if {[get_collection_size [get_clocks -nowarn DE25_JT_SDRAM]] == 0} {
     set inverted 0
     set pll7000 0
     set rate96 0
+    set rate112 0
     foreach_in_collection assignment [get_all_global_assignments -name VERILOG_MACRO] {
         set macro [lindex $assignment 2]
         if {[regexp {^JTFRAME_SDRAM96(=|$)} $macro]} { set doubled 1 }
         if {$macro eq "JTFRAME_MCLK=96000000"} { set rate96 1 }
+        if {$macro eq "JTFRAME_MCLK=112000000"} { set rate112 1 }
         if {$macro eq "JTFRAME_PLL=jtframe_pll7000"} { set pll7000 1 }
         if {[regexp {^JTFRAME_180SHIFT=([0-9]+)$} $macro -> phase]} {
             set inverted [expr {$phase != 0}]
@@ -23,12 +25,13 @@ if {[get_collection_size [get_clocks -nowarn DE25_JT_SDRAM]] == 0} {
     # The doubled 96 MHz controllers also consume the data on the later edge
     # with the normal forwarded clock. Keep hold referenced to the next beat.
     set normal96 [expr {$doubled && !$inverted && $rate96}]
+    set inverted112 [expr {$doubled && $inverted && $rate112}]
     if {$normal96 || ($inverted && ($doubled || $pll7000))} {
         set read_capture [get_keepers -nowarn {
             core|u_frame|u_board|u_sdram|u_sdram|dout[*]
             core|u_frame|u_board|u_sdram|u_sdram|dout[*]~DUPLICATE*
         }]
-        if {$normal96} {
+        if {$normal96 || $inverted112} {
             set burst_capture [get_keepers -nowarn {
                 core|u_frame|u_board|u_sdram|u_sdram|u_io|dout[*]
                 core|u_frame|u_board|u_sdram|u_sdram|u_io|dout[*]~DUPLICATE*
