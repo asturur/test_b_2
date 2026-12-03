@@ -17,5 +17,11 @@ WORKDIR /jtcores
 ENTRYPOINT ["bash"]
 
 FROM base
-COPY --from=altera 25.3.1/ /opt/altera/25.3.1/
-RUN quartus_sh --version
+# build-dockers.sh packages the retained files into the named context.
+RUN --mount=type=bind,from=altera,source=quartus-25.3.1.tar.gz,target=/tmp/quartus.tar.gz,readonly \
+    mkdir -p /opt/altera/25.3.1 \
+    && tar -xzpf /tmp/quartus.tar.gz --no-same-owner -C /opt/altera/25.3.1 \
+    && quartus_sh --version
+
+COPY --chmod=755 quartus25-entrypoint.sh /usr/local/bin/quartus25-entrypoint
+ENTRYPOINT ["/usr/local/bin/quartus25-entrypoint"]
