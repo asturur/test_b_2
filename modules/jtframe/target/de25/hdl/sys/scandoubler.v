@@ -103,8 +103,9 @@ wire [TW-1:0] back_slack = first_tick > back_guard ? first_tick - back_guard : 0
 wire [TW-1:0] front_slack = front_room > front_guard ? front_room - front_guard : 0;
 wire [TW-1:0] porch_slack = back_slack < front_slack ? back_slack : front_slack;
 wire [TW-1:0] change = !scale[3] && half_change > porch_slack ? porch_slack : half_change;
-wire [TW-1:0] resized_start = scale[3] ? first_tick + change : first_tick - change;
-wire [TW-1:0] resized_end = scale[3] ? end_tick - change : end_tick + change;
+wire [TW-1:0] start_delta = scale[3] ? change : -change;
+wire [TW-1:0] resized_start = first_tick + start_delta;
+wire [TW-1:0] resized_end = end_tick - start_delta;
 wire [TW-1:0] next_start = resized_start >> double_scan;
 wire [TW-1:0] next_end = resized_end >> double_scan;
 wire [TW-1:0] next_duration = next_end - next_start;
@@ -166,16 +167,19 @@ reg [TW-1:0] replay_tick = 0, phase = 0;
 // Spread the stored pixels over the adjusted active interval. The line and
 // sync counters still run in fabric clocks, independent of the pixel cadence.
 wire [TW:0] next_phase = {1'b0,phase} + {{(TW-AW){1'b0}},replay_pixels};
-wire [TW:0] wrapped_phase = next_phase - {1'b0,replay_duration};
+// The extra bit is the borrow from subtracting the duration.
+wire [TW+1:0] wrapped_phase = {1'b0,next_phase} - {2'b0,replay_duration};
 wire timed_picture = replay_tick >= replay_start && replay_tick < replay_end;
-wire timed_step = replay_tick == replay_start || next_phase >= {1'b0,replay_duration};
+wire timed_step = replay_tick == replay_start || !wrapped_phase[TW+1];
 wire normal_step = line_double ? output_step : native_step;
 wire blank_step = normal_step || replay_tick == 0 || replay_tick == replay_sync || replay_tick == replay_end;
 wire in_picture = line_resize ? timed_picture : read_x >= line_start && read_x < line_end;
 wire read_pixel = line_ready && !copies_done &&
                   (line_resize ? (timed_picture ? timed_step : blank_step) : normal_step);
-wire end_copy = line_ready && !copies_done && (line_resize ? replay_tick == replay_length - 1'b1 :
-                                               read_pixel && read_x == line_length - 1'b1);
+wire [TW-1:0] next_replay_tick = replay_tick + 1'b1;
+wire [HW-1:0] next_read_x = read_x + 1'b1;
+wire end_copy = line_ready && !copies_done && (line_resize ? next_replay_tick == replay_length :
+                                               read_pixel && next_read_x == line_length);
 wire [3*DWIDTH-1:0] buffered_rgb;
 
 jtframe_rpwp_ram #(.AW(AW+1), .DW(3*DWIDTH)) line_ram (
@@ -213,11 +217,11 @@ always @(posedge clk_vid) begin
         second_copy <= 1;
         copies_done <= !line_double || second_copy;
     end else begin
-        replay_tick <= replay_tick + 1'b1;
+        replay_tick <= next_replay_tick;
         if (line_resize && timed_picture && replay_tick != replay_start)
             phase <= timed_step ? wrapped_phase[TW-1:0] : next_phase[TW-1:0];
         if (read_pixel) begin
-            read_x <= read_x + 1'b1;
+            read_x <= next_read_x;
             if (in_picture) read_addr <= read_addr + 1'b1;
         end
     end
