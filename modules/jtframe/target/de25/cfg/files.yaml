@@ -43,7 +43,6 @@ jtframe/target/de25:
       - arcade_video.v
       - gamma_corr.sv
       - hps_io.sv
-      - hq2x.sv
       - math.sv
       - scandoubler.v
       - video_freak.sv
@@ -62,9 +61,6 @@ jtframe:
   - from: sdram
     get:
     - jtframe_shadow.v
-  - from: video
-    get:
-    - jtframe_hretime.v
   - from: video
     get:
     - jtframe_lfbuf_ddr.v

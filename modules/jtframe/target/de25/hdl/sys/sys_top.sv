@@ -542,24 +542,12 @@ module de25_mister_top (
         .dout(line_rgb), .hs_out(line_hs), .vs_out(line_vs), .de_out(line_de), .ce_out(line_ce)
     );
 
-`ifdef JTFRAME_CRT480I
-    wire progressive_ce, progressive_de, progressive_hs, progressive_vs;
-    wire progressive_fixed_hs, progressive_fixed_vs;
-    wire [23:0] progressive_rgb;
-    sync_fix progressive_hsync(core_clk_video, progressive_hs, progressive_fixed_hs);
-    sync_fix progressive_vsync(core_clk_video, progressive_vs, progressive_fixed_vs);
-    wire use_progressive = crt480i_on && !platform_config[10];
-    wire [23:0] capture_rgb = use_progressive ? progressive_rgb : line_rgb;
-    wire capture_ce = use_progressive ? progressive_ce : line_ce;
-    wire capture_de = use_progressive ? progressive_de : line_de;
-    wire capture_hs = use_progressive ? progressive_fixed_hs : line_hs;
-    wire capture_vs = use_progressive ? progressive_fixed_vs : line_vs;
-    wire capture_f1 = !use_progressive && core_f1;
-`else
-    wire [23:0] capture_rgb = line_rgb;
-    wire capture_ce = line_ce, capture_de = line_de, capture_hs = line_hs, capture_vs = line_vs;
-    wire capture_f1 = core_f1;
-`endif
+    // ASCal always sees the unretimed source.
+    wire [23:0] capture_rgb;
+    wire capture_ce, capture_de, capture_hs, capture_vs, source_hs, source_vs;
+    sync_fix source_hsync(core_clk_video, source_hs, capture_hs);
+    sync_fix source_vsync(core_clk_video, source_vs, capture_vs);
+    wire capture_f1 = core_f1 && !crt480i_on;
     wire [23:0] shell_video_data;
     wire shell_video_hs;
     wire shell_video_vs;
@@ -616,14 +604,14 @@ module de25_mister_top (
     assign hps_bus[48]    = core_fb_en;
     assign hps_bus[47:46] = core_scanlines;
 `endif
-    assign hps_bus[45]    = capture_f1;
+    assign hps_bus[45]    = native_hdmi ? core_f1 : capture_f1;
     assign hps_bus[44]    = HDMI_TX_VS;
     assign hps_bus[43]    = clk_hps;
     assign hps_bus[42]    = core_clk_video;
-    assign hps_bus[41]    = capture_ce;
-    assign hps_bus[40]    = capture_de;
-    assign hps_bus[39]    = capture_hs;
-    assign hps_bus[38]    = capture_vs;
+    assign hps_bus[41]    = native_hdmi ? line_ce : capture_ce;
+    assign hps_bus[40]    = native_hdmi ? line_de : capture_de;
+    assign hps_bus[39]    = native_hdmi ? line_hs : capture_hs;
+    assign hps_bus[38]    = native_hdmi ? line_vs : capture_vs;
     assign hps_bus[35]    = io_fpga;
     assign hps_bus[34]    = io_uio;
     assign hps_bus[33]    = io_strobe;
@@ -804,10 +792,11 @@ module de25_mister_top (
         .VGA_VS(core_vs),
         .VGA_DE(core_de),
 `ifdef JTFRAME_CRT480I
-        .CRT480I_ON(crt480i_on), .NATIVE_CE(progressive_ce), .NATIVE_DE(progressive_de),
-        .NATIVE_HS(progressive_hs), .NATIVE_VS(progressive_vs),
-        .NATIVE_R(progressive_rgb[23:16]), .NATIVE_G(progressive_rgb[15:8]), .NATIVE_B(progressive_rgb[7:0]),
+        .CRT480I_ON(crt480i_on),
 `endif
+        .NATIVE_CE(capture_ce), .NATIVE_DE(capture_de),
+        .NATIVE_HS(source_hs), .NATIVE_VS(source_vs),
+        .NATIVE_R(capture_rgb[23:16]), .NATIVE_G(capture_rgb[15:8]), .NATIVE_B(capture_rgb[7:0]),
         .VGA_F1(core_f1),
         .VGA_SL(core_scanlines),
         .VGA_SCALER(force_scaler),
@@ -1202,8 +1191,11 @@ module de25_mister_top (
         .vs_in(line_vs), .hs_in(line_hs), .dout(native_osd_rgb),
         .vs_out(native_osd_vs), .hs_out(native_osd_hs), .de_out(), .osd_status(native_osd_status)
     );
+    // Delay the CRT pixel enable through the OSD alongside RGB and sync.
+    logic [3:0] native_osd_ce;
+    always_ff @(posedge core_clk_video) native_osd_ce <= {native_osd_ce[2:0],line_ce};
     de25_direct_video direct_output (
-        .clk_vid(core_clk_video), .ce_pix(core_ce_pixel), .csync_en(platform_config[3]),
+        .clk_vid(core_clk_video), .ce_pix(native_osd_ce[3]), .csync_en(platform_config[3]),
         .dv_data_osd(native_osd_rgb), .dv_hs_osd(native_osd_hs), .dv_vs_osd(native_osd_vs),
         .dv_data(native_rgb), .dv_hs(native_hs), .dv_vs(native_vs), .dv_de(native_de)
     );

@@ -1,4 +1,4 @@
-module scanlines #(parameter v2=0)
+module scanlines
 (
 	input             clk,
 
@@ -12,21 +12,13 @@ module scanlines #(parameter v2=0)
 	output reg        de_out,ce_out
 );
 
-reg [1:0] scanline;
+reg alternate_line = 0;
+reg old_hs = 0, old_vs = 0;
 always @(posedge clk) begin
-	reg old_hs, old_vs;
-
 	old_hs <= hs_in;
 	old_vs <= vs_in;
-	
-	if(old_hs && ~hs_in) begin
-		if(v2) begin
-			scanline <= scanline + 1'd1;
-			if (scanline == scanlines) scanline <= 0;
-		end
-		else scanline <= scanline ^ scanlines;
-	end
-	if(old_vs && ~vs_in) scanline <= 0;
+	if(old_vs && !vs_in) alternate_line <= 0;
+	else if(old_hs && !hs_in) alternate_line <= ~alternate_line;
 end
 
 wire [7:0] r,g,b;
@@ -34,21 +26,18 @@ assign {r,g,b} = din;
 
 reg [23:0] d;
 always @(*) begin
-	case(scanline)
+	case(alternate_line ? scanlines : 2'd0)
 		1: // reduce 25% = 1/2 + 1/4
 			d = {{1'b0, r[7:1]} + {2'b00, r[7:2]},
 			     {1'b0, g[7:1]} + {2'b00, g[7:2]},
 				  {1'b0, b[7:1]} + {2'b00, b[7:2]}};
 
-		2: // reduce 50% = 1/2
-			d = {{1'b0, r[7:1]},
-				  {1'b0, g[7:1]},
-				  {1'b0, b[7:1]}};
-
-		3: // reduce 75% = 1/4
+		2: // reduce 75% = 1/4
 			d = {{2'b00, r[7:2]},
 			     {2'b00, g[7:2]},
 				  {2'b00, b[7:2]}};
+
+		3: d = 24'd0;
 
 		default: d = {r,g,b};
 	endcase

@@ -210,11 +210,12 @@ module jtframe_de25 #(parameter
     output          scan2x_cen,
     output          scan2x_de,
     output    [1:0] scan2x_sl,
+    output   [27:0] scaler_video, // CE, HS, VS, DE, RGB before CRT processing
     // analogue h-size, applied by sys_top on the VGA branch only
     output    [4:0] hsize_ctl,
 `ifdef JTFRAME_CRT480I
     // Analog output. MRA mod bit 18 selects 15 kHz 480i (jtframe_crt_480i); otherwise the
-    // scan2x_* picture as in any JTFRAME core. scan2x_* always feeds the HDMI scaler.
+    // scan2x_* picture as in any JTFRAME core.
     output    [7:0] crt_r, crt_g, crt_b,
     output          crt_hs, crt_vs, crt_de, crt_cen, crt_f1,
     output    [1:0] crt_sl,
@@ -339,7 +340,11 @@ wire [6:0]  joy_in, joy_out;
 
 // Vertical crop
 wire [12:0] raw_arx, raw_ary;
-wire        raw_de;
+wire [27:0] native_video;
+wire [7:0] native_r, native_g, native_b;
+wire native_ce, native_hs, native_vs, native_de, cropped_de;
+assign {native_ce,native_hs,native_vs,native_de,native_r,native_g,native_b} = native_video;
+assign scaler_video = {native_ce,native_hs,native_vs,cropped_de,native_r,native_g,native_b};
 reg  [11:0] crop_size;
 reg   [4:0] crop_off; // -16...+15
 wire  [2:0] crop_scale; //0 - normal, 1 - V-integer, 2 - HV-Integer-, 3 - HV-Integer+, 4 - HV-Integer
@@ -451,6 +456,7 @@ reg         framebuf_flip;      // extra OSD options for rotation, bit 0 = rotat
 
 // OSD option visibility. This is linked to the d(D) and h(H) prefixes in cfgstr
 wire [15:0] status_menumask; // a high value hides the menu item
+wire [1:0] scanline_fx = status[4:3];
 wire        vertical, db15_osd_combo_en;
 
 assign db15_osd_combo_en = ~status[61];
@@ -470,7 +476,7 @@ assign status_menumask[15:9] = 0,
        status_menumask[4]    = 1,   // hidden
        status_menumask[1]    = ~vertical,  // shown for vertical games
 `endif
-       status_menumask[3]    =~video_rotated, // scan FX options do not work with rotated video (except HQ2x)
+       status_menumask[3]    =~video_rotated, // scanline effects require the scandoubler output
        status_menumask[2]    = ~hsize_enable, // horizontal scaling
        status_menumask[0]    = direct_video;
 
@@ -669,12 +675,10 @@ wire [63:0] cap_ddr_din;
 generate if(CAPTURE_BUILD) begin: g_capture
     reg cap_video_ok;
 
-    // native, untransformed video (no scan line effects, forced scan
-    // doubler, gamma table or rotation) and no DDR ROM download
+    // Native capture uses the stream ahead of CRT processing.
     always @(posedge clk_rom) begin
         if(rst) cap_video_ok <= 1'b0;
-        else cap_video_ok <= status[5:3]==0 && !force_scan2x && !gamma_bus[19] &&
-                             !rotate[0] && !framebuf_flip && !ioctl_rom;
+        else cap_video_ok <= !gamma_bus[19] && !rotate[0] && !framebuf_flip && !ioctl_rom;
     end
 
     jtframe_mister_capture u_capture(
@@ -691,11 +695,11 @@ generate if(CAPTURE_BUILD) begin: g_capture
         .cab_frame_start  ( cab_frame_start         ),
         .cab_frame_index  ( cab_frame_index         ),
         .cab_state        ( cab_state               ),
-        .pxl_cen          ( scan2x_cen              ),
-        .red              ( scan2x_r                ),
-        .green            ( scan2x_g                ),
-        .blue             ( scan2x_b                ),
-        .de               ( raw_de                  ),
+        .pxl_cen          ( native_ce               ),
+        .red              ( native_r                ),
+        .green            ( native_g                ),
+        .blue             ( native_b                ),
+        .de               ( native_de               ),
         .video_ok         ( cap_video_ok            ),
         .ddr_sel          ( cap_ddr_sel             ),
         .ddr_lock         ( cap_ddr_lock            ),
@@ -840,7 +844,6 @@ jtframe_mister_cartsave u_save(
 assign {sav_addr, sav_dout, sav_wr, sav_ack, sd_wait} = 0;
 `endif
 
-    // hretime lives in sys_top — pass signals through
     assign hsize_ctl = { hsize_enable, hsize_scale };
     assign hsize_hs  = hs_resync;
     assign hsize_vs  = vs_resync;
@@ -871,7 +874,7 @@ generate
 endgenerate
 
 // VIDEO_WIDTH does not include blanking:
-arcade_video #(.WIDTH(VIDEO_WIDTH),.DW(VIDEO_DW))
+arcade_video #(.WIDTH(VIDEO_WIDTH),.DW(VIDEO_DW),.HSIZE_STEP(`JTFRAME_HSIZE_STEP))
 u_arcade_video(
     .clk_video  ( clk_sys       ),
     .ce_pix     ( pxl_cen       ),
@@ -889,13 +892,15 @@ u_arcade_video(
     .VGA_B      ( scan2x_b      ),
     .VGA_HS     ( scan2x_hs     ),
     .VGA_VS     ( scan2x_vs     ),
-    .VGA_DE     ( raw_de        ),
+    .VGA_DE     ( scan2x_de     ),
     .VGA_SL     ( scan2x_sl     ),
+    .NATIVE_VIDEO( native_video ),
+    .hsize      ( hsize_ctl     ),
 
     .gamma_bus  ( gamma_bus     ),
-    .fx         ( status[5:3]   ), // scanlines
+    .fx         ( scanline_fx    ),
 `ifdef JTFRAME_CRT480I
-    .forced_scandoubler( force_scan2x & ~crt_on ) // with 480i this path feeds the HDMI scaler only
+    .forced_scandoubler( force_scan2x & ~crt_on )
 `else
     .forced_scandoubler( force_scan2x )
 `endif
@@ -1212,23 +1217,22 @@ jtframe_board #(
 );
 
 always @(posedge scan2x_clk) begin
-    crop_ok   <= hdmi_width == 1920 && hdmi_height == 1080 && status[5:3]==0 /* scan lines FX */ &&
-                 !force_scan2x && crop_scale==0 && !direct_video /*&& !rotate[0]*/;
+    crop_ok   <= hdmi_width == 1920 && hdmi_height == 1080 && crop_scale==0 && !direct_video;
     crop_off  <= (vcopt < 6) ? {vcopt,1'b0} : ({vcopt,1'b0} - 5'd24);
     crop_size <= (crop_ok & crop_en) ? 10'd216 : 10'd0;
 end
 
 video_freak u_crop(
     .CLK_VIDEO  ( scan2x_clk    ),
-    .CE_PIXEL   ( scan2x_cen    ),
-    .VGA_VS     ( scan2x_vs     ),
+    .CE_PIXEL   ( native_ce     ),
+    .VGA_VS     ( native_vs     ),
     .HDMI_WIDTH ( hdmi_width    ),
     .HDMI_HEIGHT( hdmi_height   ),
-    .VGA_DE     ( scan2x_de     ),
+    .VGA_DE     ( cropped_de    ),
     .VIDEO_ARX  ( hdmi_arx      ),
     .VIDEO_ARY  ( hdmi_ary      ),
 
-    .VGA_DE_IN  ( raw_de        ),
+    .VGA_DE_IN  ( native_de     ),
     .ARX        ( raw_arx       ),
     .ARY        ( raw_ary       ),
     .CROP_SIZE  ( crop_size     ),
@@ -1242,14 +1246,14 @@ wire rot_clk;
 `ifdef JTFRAME_VERTICAL
     screen_rotate u_rotate(
         .CLK_VIDEO      ( scan2x_clk     ),
-        .CE_PIXEL       ( scan2x_cen     ),
+        .CE_PIXEL       ( native_ce      ),
 
-        .VGA_R          ( scan2x_r       ),
-        .VGA_G          ( scan2x_g       ),
-        .VGA_B          ( scan2x_b       ),
-        .VGA_HS         ( scan2x_hs      ),
-        .VGA_VS         ( scan2x_vs      ),
-        .VGA_DE         ( scan2x_de      ),
+        .VGA_R          ( native_r       ),
+        .VGA_G          ( native_g       ),
+        .VGA_B          ( native_b       ),
+        .VGA_HS         ( native_hs      ),
+        .VGA_VS         ( native_vs      ),
+        .VGA_DE         ( cropped_de     ),
 
         .rotate_ccw     (  rotate[1]     ),
         .no_rotate      ( ~rotate[0]     ),

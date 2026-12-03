@@ -26,7 +26,7 @@
 // 12 : 4R 4G 4B
 // 24 : 8R 8G 8B
 
-module arcade_video #(parameter WIDTH=320, DW=8, GAMMA=1)
+module arcade_video #(parameter WIDTH=320, DW=8, GAMMA=1, HSIZE_STEP=64)
 (
 	input         clk_video,
 	input         ce_pix,
@@ -46,9 +46,11 @@ module arcade_video #(parameter WIDTH=320, DW=8, GAMMA=1)
 	output        VGA_VS,
 	output        VGA_DE,
 	output  [1:0] VGA_SL,
+	output [27:0] NATIVE_VIDEO, // CE, HS, VS, DE, RGB before CRT processing
 
-	input   [2:0] fx,
+	input   [1:0] fx,
 	input         forced_scandoubler,
+	input   [4:0] hsize,
 	inout  [21:0] gamma_bus
 );
 
@@ -77,6 +79,7 @@ always @(posedge CLK_VIDEO) begin
 end
 
 wire [7:0] R,G,B;
+localparam MIX_WIDTH = DW == 24 ? 8 : 4;
 
 generate
 	if(DW == 6) begin
@@ -111,23 +114,24 @@ generate
 	end
 endgenerate
 
-assign VGA_SL  = sl[1:0];
-wire [2:0] sl = fx ? fx - 1'd1 : 3'd0;
-wire scandoubler = fx || forced_scandoubler;
+assign VGA_SL = fx;
+wire scandoubler = |fx || forced_scandoubler;
 
-video_mixer #(.LINE_LENGTH(WIDTH+4), .HALF_DEPTH(DW!=24), .GAMMA(GAMMA)) video_mixer
+video_mixer #(.LINE_LENGTH(WIDTH), .HALF_DEPTH(DW!=24), .GAMMA(GAMMA), .HSIZE_STEP(HSIZE_STEP)) video_mixer
 (
 	.CLK_VIDEO(CLK_VIDEO),
 	.ce_pix(CE),
 	.CE_PIXEL(CE_PIXEL),
 
 	.scandoubler(scandoubler),
-	.hq2x(fx==1),
+	.hsize(hsize),
+	.NATIVE_VIDEO(NATIVE_VIDEO),
 	.gamma_bus(gamma_bus),
+	.HDMI_FREEZE(1'b0),
 
-	.R((DW!=24) ? R[7:4] : R),
-	.G((DW!=24) ? G[7:4] : G),
-	.B((DW!=24) ? B[7:4] : B),
+	.R(R[7 -: MIX_WIDTH]),
+	.G(G[7 -: MIX_WIDTH]),
+	.B(B[7 -: MIX_WIDTH]),
 
 	.HSync (HS),
 	.VSync (VS),
