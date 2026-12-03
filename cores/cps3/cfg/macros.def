@@ -40,3 +40,7 @@ JTFRAME_EASY_STA
 # sidi128: unstable due to timing errors inside SH-2 CPU see cps3/issues/67
 # sidi128: support for 128MB SDRAM not done
 JTFRAME_SKIP
+
+[de25]
+# ADV7513 clock-delay register tap 6 adds 1.2 ns to the HDMI sampling edge.
+DE25_HDMI_CLOCK_DELAY_TAP=6
