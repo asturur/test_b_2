@@ -97,16 +97,47 @@ jobs:
         env:
           GIT_TERMINAL_PROMPT: '0'
 
+      - name: Prepare Altera license
+        id: altera_license
+        if: matrix.target == 'de25'
+        env:
+          ALTERA_LICENSE: ${{ secrets.ALTERA_LICENSE }}
+        run: |
+          if [[ -n "$ALTERA_LICENSE" ]]; then
+            license_file=$(mktemp "$RUNNER_TEMP/altera-license.XXXXXX")
+            trap 'rm -f -- "$license_file"' ERR
+            printf '%s' "$ALTERA_LICENSE" > "$license_file"
+            printf 'path=%s\n' "$license_file" >> "$GITHUB_OUTPUT"
+          fi
+
       - id: compile
+        env:
+          ALTERA_LICENSE_FILE: ${{ steps.altera_license.outputs.path }}
         run: |
           docker_image=jotego/jtcore20
           if [[ "${{ matrix.target }}" == "mist" ]]; then
             docker_image=jotego/jtcore13
+          elif [[ "${{ matrix.target }}" == "de25" ]]; then
+            docker_image=andreabogazzi/jtcore25
+          fi
+
+          docker_args=(--network host)
+          if [[ -n "$ALTERA_LICENSE_FILE" ]]; then
+            trap 'rm -f -- "$ALTERA_LICENSE_FILE"' EXIT
+            read -r license_host host_id < <(awk '$1 == "SERVER" { print $2, $3; exit }' "$ALTERA_LICENSE_FILE")
+            host_id=${host_id//:/}
+            if [[ ! $host_id =~ ^[[:xdigit:]]{12}$ ]]; then
+              echo "The Altera license SERVER line must contain the issued NIC ID." >&2
+              exit 1
+            fi
+            license_mac=${host_id:0:2}:${host_id:2:2}:${host_id:4:2}:${host_id:6:2}:${host_id:8:2}:${host_id:10:2}
+            docker_args=(--network bridge --hostname "$license_host" --mac-address "$license_mac"
+              --mount "type=bind,src=$ALTERA_LICENSE_FILE,dst=/run/secrets/altera-license.dat,readonly")
           fi
 
           test -e "cores/${{ matrix.core }}/cfg/macros.def"
 
-          docker run -e BETAKEY=${{ secrets.BETAKEY }} --network host -v "$(pwd)":/jtcores "$docker_image" /jtcores/modules/jtframe/devops/xjtcore.sh "${{ matrix.core }}" "${{ matrix.target }}"
+          docker run "${docker_args[@]}" -e BETAKEY=${{ secrets.BETAKEY }} -v "$(pwd)":/jtcores "$docker_image" /jtcores/modules/jtframe/devops/xjtcore.sh "${{ matrix.core }}" "${{ matrix.target }}"
 
       # Ship the build log, including the timing results, for every compile.
       # jtframe/bin/jtcore writes it to log/<target>/<core>.log inside the
