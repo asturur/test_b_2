@@ -557,7 +557,9 @@ Rebuilt at 50.35 MHz with the DE25 forwarded SDRAM clock advanced from 5.497 ns 
 
 ## Open 53.37 MHz SDRAM timing
 
-Rastan and Volfied use the original `pll6671` SDRAM phase. The latest fits in that mode missed read setup by **1.135 ns** and **1.134 ns**, respectively. The 13.901 ns phase experiment passed timing by selecting JTFRAME's later read mode. That added a read cycle and reduced controller benchmark throughput from **88 MB/s to 79 MB/s** at the fast modeled return delay. The experiment was reverted pending expert review. Its logs and results are archived under `release/de25_phase53` and the per-core `_53mhz_timing_fix` report directories.
+Rastan and Volfied used a 5.499 ns `pll6671` SDRAM phase for the baseline fits. They missed read setup by **1.135 ns** and **1.134 ns**, respectively. The 13.901 ns phase experiment passed timing by selecting JTFRAME's later read mode. That added a read cycle and reduced controller benchmark throughput from **88 MB/s to 79 MB/s** at the fast modeled return delay. The experiment was reverted pending expert review. Its logs and results are archived under `release/de25_phase53` and the per-core `_53mhz_timing_fix` report directories.
+
+A TimeQuest sweep reused each saved fit and shifted the external launch and capture edges together to model changes to PLL output 1. The selected **5.143 ns** phase is seven PLL steps earlier. With the saved routing, Rastan's worst setup slack improves to **−0.778 ns** and its setup TNS improves from **−16.554 ns** to **−10.842 ns**. Volfied improves to **−0.777 ns** worst setup slack and from **−14.302 ns** to **−8.590 ns** setup TNS. Write setup stays positive at **+0.236 ns** and **+0.028 ns**. The **4.735 ns** phase further improves read setup but introduces write setup failures for both cores. Quartus generated the 5.143 ns phase at the original 53.368 MHz clock rate and controller read latency. The per-corner estimates are under `release/de25_phase53_earlier`.
 
 ## 96 MHz SDRAM read edge
 

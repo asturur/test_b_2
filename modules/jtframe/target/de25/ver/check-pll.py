@@ -38,6 +38,8 @@ for name in sorted(profiles):
         phases = [0, 5500, 0, 0, 5500, 5e11 / rate, 2.5e11 / rate]
         if name == "pll6293":
             phases[1] = 5275
+        if name == "pll6671":
+            phases[1] = 5143
         if name == "pll7000":
             phases[5] += 3000
     assert value("ref_clk_0_freq") == reference, name
