@@ -36,6 +36,10 @@ for name in sorted(profiles):
         rate, reference = families[name]
         outputs = [rate, rate, rate / 2, 2 * rate, 2 * rate, rate, 2 * rate]
         phases = [0, 5500, 0, 0, 5500, 5e11 / rate, 2.5e11 / rate]
+        if name == "pll6293":
+            phases[1] = 5275
+        if name == "pll7000":
+            phases[5] += 3000
     assert value("ref_clk_0_freq") == reference, name
     assert value("fb_clk_fractional_div_den") == 1, name
     phase_step = 1e12 / (8 * value("vco_clk_freq"))

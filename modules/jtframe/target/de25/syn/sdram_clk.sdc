@@ -5,9 +5,13 @@ set dram_clk [get_ports DRAM_CLK]
 if {[get_collection_size [get_clocks -nowarn DE25_JT_SDRAM]] == 0} {
     set doubled 0
     set inverted 0
+    set pll7000 0
+    set rate96 0
     foreach_in_collection assignment [get_all_global_assignments -name VERILOG_MACRO] {
         set macro [lindex $assignment 2]
         if {[regexp {^JTFRAME_SDRAM96(=|$)} $macro]} { set doubled 1 }
+        if {$macro eq "JTFRAME_MCLK=96000000"} { set rate96 1 }
+        if {$macro eq "JTFRAME_PLL=jtframe_pll7000"} { set pll7000 1 }
         if {[regexp {^JTFRAME_180SHIFT=([0-9]+)$} $macro -> phase]} {
             set inverted [expr {$phase != 0}]
         }
@@ -16,14 +20,21 @@ if {[get_collection_size [get_clocks -nowarn DE25_JT_SDRAM]] == 0} {
     set pll_out [get_pins [format {core|game_clocks|tennm_ph2_iopll|out_clk[%d]} $index]]
     create_generated_clock -name DE25_JT_SDRAM -source $pll_out $dram_clk
 
-    # At the doubled rate with a 180-degree forward clock, sdram64's
-    # SHIFTED=0 read markers select the second controller edge after launch.
-    # Each burst beat can change DQ, so hold must check the next launch.
-    if {$doubled && $inverted} {
+    # The doubled 96 MHz controllers also consume the data on the later edge
+    # with the normal forwarded clock. Keep hold referenced to the next beat.
+    set normal96 [expr {$doubled && !$inverted && $rate96}]
+    if {$normal96 || ($inverted && ($doubled || $pll7000))} {
         set read_capture [get_keepers -nowarn {
             core|u_frame|u_board|u_sdram|u_sdram|dout[*]
             core|u_frame|u_board|u_sdram|u_sdram|dout[*]~DUPLICATE*
         }]
+        if {$normal96} {
+            set burst_capture [get_keepers -nowarn {
+                core|u_frame|u_board|u_sdram|u_sdram|u_io|dout[*]
+                core|u_frame|u_board|u_sdram|u_sdram|u_io|dout[*]~DUPLICATE*
+            }]
+            set read_capture [add_to_collection $read_capture $burst_capture]
+        }
         if {[get_collection_size $read_capture] > 0} {
             set read_dq [get_ports {DRAM_DQ[*]}]
             set_multicycle_path -setup -end -from $read_dq -to $read_capture 2

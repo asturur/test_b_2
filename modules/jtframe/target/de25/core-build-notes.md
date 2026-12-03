@@ -490,3 +490,111 @@ Completed Quartus compilation and still failed timing. **-0.121 ns** on `Setup '
 ### rastan_timing_fix
 
 Completed Quartus compilation and still failed timing. **-1.135 ns** on `Setup 'core|game_clocks_outclk0'`. No release ZIP. The Quartus file trace and timing reports are in `release/de25-rastan-760b5e4_timing_fix`.
+
+### rungun_timing_fix
+
+Completed Quartus compilation and still failed timing. **-9.818 ns** on `Setup 'core|game_clocks_outclk3'`. No release ZIP. The Quartus file trace and timing reports are in `release/de25-rungun-760b5e4_timing_fix`.
+
+### s16_timing_fix
+
+Completed Quartus compilation and still failed timing. **-0.043 ns** on `Setup 'core|game_clocks_outclk0'`. No release ZIP. The Quartus file trace and timing reports are in `release/de25-s16-760b5e4_timing_fix`.
+
+### s16b_timing_fix
+
+Passed with **+0.011 ns setup** and **+0.000 ns hold**. The verified ZIP `release/jts16b-de25-760b5e4_timing_fix.zip` contains the RBF and 80 MRAs. The Quartus file trace and timing reports are in `release/de25-s16b-760b5e4_timing_fix`.
+
+### shanon_timing_fix
+
+Completed Quartus compilation and still failed timing. **-0.073 ns** on `Setup 'core|game_clocks_outclk0'`. No release ZIP. The Quartus file trace and timing reports are in `release/de25-shanon-760b5e4_timing_fix`.
+
+### vlfied_timing_fix
+
+Completed Quartus compilation and still failed timing. **-1.134 ns** on `Setup 'core|game_clocks_outclk0'`. No release ZIP. The Quartus file trace and timing reports are in `release/de25-vlfied-760b5e4_timing_fix`.
+
+### wardnr_timing_fix
+
+Completed Quartus compilation and still failed timing. **-5.912 ns** on `Setup 'core|game_clocks_outclk0'`. No release ZIP. The Quartus file trace and timing reports are in `release/de25-wardnr-760b5e4_timing_fix`.
+
+## 56 MHz SDRAM phase
+
+Twin Cobra and Wardner both use the inverted 56 MHz SDRAM output of `pll7000`. On Twin Cobra's saved fit, the controller's later read edge met setup, and the next burst word could arrive too soon for hold. Moving the SDRAM clock about 3 ns later restored read hold while keeping write setup and hold positive. Quartus generated the forwarded phase at 11.905 ns (240 degrees), and the existing controller passed simulation at both modeled read-delay extremes. The DE25 constraint now checks the later edge for `jtframe_sdram64` in this mode and checks hold against the following burst word.
+
+### ktiger_56mhz_timing_fix
+
+Rebuilt at 56 MHz with the DE25 forwarded clock shifted to 240 degrees and the next read edge constrained. Passed with **+1.106 ns setup** and **+0.000 ns hold**. The verified ZIP `release/jtktiger-de25-760b5e4_56mhz_timing_fix.zip` contains the RBF and 9 MRAs. The Quartus file trace and timing reports are in `release/de25-ktiger-760b5e4_56mhz_timing_fix`.
+
+SDRAM read setup and hold were **+8.024 ns** and **+0.741 ns**. SDRAM write setup and hold were **+7.485 ns** and **+2.178 ns**.
+
+### wardnr_56mhz_timing_fix
+
+Rebuilt at 56 MHz with the DE25 forwarded clock shifted to 240 degrees and the next read edge constrained. Passed with **+0.999 ns setup** and **+0.000 ns hold**. The verified ZIP `release/jtwardnr-de25-760b5e4_56mhz_timing_fix.zip` contains the RBF and 3 MRAs. The Quartus file trace and timing reports are in `release/de25-wardnr-760b5e4_56mhz_timing_fix`.
+
+SDRAM read setup and hold were **+8.229 ns** and **+0.685 ns**. SDRAM write setup and hold were **+7.705 ns** and **+2.208 ns**.
+
+## 50.35 MHz SDRAM phase
+
+Advancing the base-rate `pll6293` SDRAM output from 5.497 ns to 5.276 ns gives the controller more read setup time and spends some of the write setup margin. All five cores passed a fresh fit. Space Harrier and Shanon use nearly all their modeled setup budget.
+
+### outrun_50mhz_timing_fix
+
+Rebuilt at 50.35 MHz with the DE25 forwarded SDRAM clock advanced from 5.497 ns to 5.276 ns. Passed with **+0.037 ns setup** and **+0.000 ns hold**. The verified ZIP `release/jtoutrun-de25-760b5e4_50mhz_timing_fix.zip` contains the RBF and 16 MRAs. The Quartus file trace and timing reports are in `release/de25-outrun-760b5e4_50mhz_timing_fix`.
+
+### s16b_50mhz_timing_fix
+
+Rebuilt at 50.35 MHz with the DE25 forwarded SDRAM clock advanced from 5.497 ns to 5.276 ns. Passed with **+0.008 ns setup** and **+0.000 ns hold**. The verified ZIP `release/jts16b-de25-760b5e4_50mhz_timing_fix.zip` contains the RBF and 80 MRAs. The Quartus file trace and timing reports are in `release/de25-s16b-760b5e4_50mhz_timing_fix`.
+
+### harier_50mhz_timing_fix
+
+Rebuilt at 50.35 MHz with the DE25 forwarded SDRAM clock advanced from 5.497 ns to 5.276 ns. Passed with **+0.000 ns setup** and **+0.000 ns hold**. The verified ZIP `release/jtharier-de25-760b5e4_50mhz_timing_fix.zip` contains the RBF and 9 MRAs. The Quartus file trace and timing reports are in `release/de25-harier-760b5e4_50mhz_timing_fix`.
+
+### s16_50mhz_timing_fix
+
+Rebuilt at 50.35 MHz with the DE25 forwarded SDRAM clock advanced from 5.497 ns to 5.276 ns. Passed with **+0.019 ns setup** and **+0.000 ns hold**. The verified ZIP `release/jts16-de25-760b5e4_50mhz_timing_fix.zip` contains the RBF and 34 MRAs. The Quartus file trace and timing reports are in `release/de25-s16-760b5e4_50mhz_timing_fix`.
+
+### shanon_50mhz_timing_fix
+
+Rebuilt at 50.35 MHz with the DE25 forwarded SDRAM clock advanced from 5.497 ns to 5.276 ns. Passed with **+0.001 ns setup** and **+0.000 ns hold**. The verified ZIP `release/jtshanon-de25-760b5e4_50mhz_timing_fix.zip` contains the RBF and 6 MRAs. The Quartus file trace and timing reports are in `release/de25-shanon-760b5e4_50mhz_timing_fix`.
+
+## Open 53.37 MHz SDRAM timing
+
+Rastan and Volfied use the original `pll6671` SDRAM phase. The latest fits in that mode missed read setup by **1.135 ns** and **1.134 ns**, respectively. The 13.901 ns phase experiment passed timing by selecting JTFRAME's later read mode. That added a read cycle and reduced controller benchmark throughput from **88 MB/s to 79 MB/s** at the fast modeled return delay. The experiment was reverted pending expert review. Its logs and results are archived under `release/de25_phase53` and the per-core `_53mhz_timing_fix` report directories.
+
+## 96 MHz SDRAM read edge
+
+Run and Gun uses `jtframe_sdram64`, and NARC uses the burst controller. In normal-phase 96 MHz mode, both controllers sample the returned data on the later edge. The DE25 constraint now times that edge for both sets of input registers and protects hold against the next burst word. The focused simulations checked read data at both modeled return-delay extremes. NARC's broader model run stopped on a bank-0 `tRAS` check. Its focused run preloaded SDRAM and checked full-page and short reads.
+
+### rungun_96mhz_timing_fix
+
+Rebuilt at 96 MHz with the SDRAM input setup checked on the controller’s later read edge and hold checked against the next burst word. Passed with **+0.252 ns setup** and **+0.000 ns hold**. The verified ZIP `release/jtrungun-de25-760b5e4_96mhz_timing_fix.zip` contains the RBF and 7 MRAs. The Quartus file trace and timing reports are in `release/de25-rungun-760b5e4_96mhz_timing_fix`.
+
+SDRAM read setup and hold were **+0.423 ns** and **+1.425 ns**. SDRAM write setup and hold were **+1.203 ns** and **+1.078 ns**.
+
+### narc_96mhz_timing_fix
+
+Rebuilt at 96 MHz with the SDRAM input setup checked on the controller’s later read edge and hold checked against the next burst word. Passed with **+0.127 ns setup** and **+0.000 ns hold**. The verified ZIP `release/jtnarc-de25-760b5e4_96mhz_timing_fix.zip` contains the RBF and 12 MRAs. The Quartus file trace and timing reports are in `release/de25-narc-760b5e4_96mhz_timing_fix`.
+
+SDRAM read setup and hold were **+0.407 ns** and **+1.465 ns**. SDRAM write setup and hold were **+1.709 ns** and **+1.056 ns**.
+
+## 112 MHz CPS3 timing
+
+The later burst capture edge improved CPS3 SDRAM read setup by one 112 MHz cycle. The DE25 CPS3 constraint also defines the clock on the registered VS signal that clocks `mmr_ok`. TimeQuest's maximum clock period is shorter than one video frame, so the constraint models every master rising edge as a possible VS edge. TimeQuest then timed the previously unconstrained paths.
+
+### cps3_112mhz_timing_fix
+
+Rebuilt at 112 MHz with a constraint for the later SDRAM read edge and the registered VS clock, SDRAM I/O packing assignments, and a forwarded HDMI output delay. Completed Quartus compilation and still failed timing. **-1.119 ns** on `Setup 'core|game_clocks_outclk3'`, **-0.438 ns** on `Setup 'DE25_HDMI_NATIVE'`. No release ZIP. The Quartus file trace and timing reports are in `release/de25-cps3-760b5e4_112mhz_timing_fix`.
+
+Quartus rejected `FAST_INPUT_REGISTER` in the core QIP and stopped processing that file. The retry places the I/O assignments in the DE25 project settings.
+
+### cps3_112mhz_io_timing_fix
+
+Rebuilt at 112 MHz with a constraint for the later SDRAM read edge and the registered VS clock, plus SDRAM I/O packing and HDMI output-delay assignments in the DE25 project settings. Completed Quartus compilation and still failed timing. **-0.608 ns** on `Setup 'DE25_HDMI_NATIVE'`, **-0.507 ns** on `Hold 'core|game_clocks_outclk3'`. No release ZIP. The Quartus file trace and timing reports are in `release/de25-cps3-760b5e4_112mhz_io_timing_fix`.
+
+### cps3_112mhz_delay_timing_fix
+
+Rebuilt at 112 MHz with programmable SDRAM input delay, a larger HDMI clock output delay, and Quartus High Performance Effort. Completed Quartus compilation and still failed timing. **-0.546 ns** on `Setup 'DE25_HDMI_NATIVE'`. No release ZIP. The Quartus file trace and timing reports are in `release/de25-cps3-760b5e4_112mhz_delay_timing_fix`.
+
+SDRAM read setup and hold were **+1.654 ns** and **+0.178 ns**. SDRAM write setup and hold were **+0.731 ns** and **+0.215 ns**.
+
+### cps3_112mhz_hdmi_timing_fix
+
+Testing the minimum nonzero delay on the HDMI data and sync output pins triggered a Quartus internal error while packing output registers. The build stopped before signoff. The log and file trace are in `release/de25-cps3-760b5e4_112mhz_hdmi_timing_fix`. The CPS3 trial patches are archived under `release/de25_cps3_closure`, `release/de25_cps3_project_io`, `release/de25_cps3_pad_delays`, and `release/de25_cps3_hdmi_data`.
