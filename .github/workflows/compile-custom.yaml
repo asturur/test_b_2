@@ -120,7 +120,8 @@ jobs:
             printf 'path=%s\n' "$license_file" >> "$GITHUB_OUTPUT"
           fi
 
-      - id: compile
+      - name: Compile ${{ matrix.core }} for ${{ matrix.target }}
+        id: compile
         env:
           ALTERA_LICENSE_FILE: ${{ steps.altera_license.outputs.path }}
           DE25_INPUT_DIR: ${{ steps.de25_inputs.outputs.path }}
@@ -154,6 +155,7 @@ jobs:
 
           test -e "cores/${{ matrix.core }}/cfg/macros.def"
 
+          echo "Using Docker image $docker_image"
           docker run "${docker_args[@]}" -e BETAKEY=${{ secrets.BETAKEY }} -v "$(pwd)":/jtcores "$docker_image" /jtcores/modules/jtframe/devops/xjtcore.sh "${{ matrix.core }}" "${{ matrix.target }}"
 
       # Ship the build log, including the timing results, for every compile.
