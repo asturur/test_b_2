@@ -154,6 +154,7 @@ jobs:
 
           if [[ -n "$DE25_INPUT_DIR" ]]; then
             docker_args+=(--mount "type=bind,src=$DE25_INPUT_DIR,dst=/de25/platform,readonly"
+              -e LD_PRELOAD=/lib/x86_64-linux-gnu/libudev.so.1
               -e DE25_PLATFORM_INPUTS=/de25/platform
               -e DE25_EXPECTED_HPS_IO_HASH_FILE=/de25/platform/menu_v2.rbf.hps-io-hash)
           fi
