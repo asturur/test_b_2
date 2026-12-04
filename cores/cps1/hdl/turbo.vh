@@ -3,6 +3,8 @@ assign turbo = 1;
 `else
     `ifdef MISTER
         assign turbo = status[13];
+`elsif DE25
+        assign turbo = status[13];
     `else
         assign turbo = status[5];
     `endif

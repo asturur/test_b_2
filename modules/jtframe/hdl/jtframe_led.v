@@ -19,6 +19,8 @@ reg   last_LVBL, cen_VB;
 
 `ifdef MISTER
 localparam POL = 1;
+`elsif DE25
+localparam POL = 1;
 `else
 localparam POL = 0;
 `endif

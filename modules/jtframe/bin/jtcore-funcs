@@ -206,8 +206,12 @@ parse_macros() {
 # qsf line to disable SOUND synthesis
 # set_global_assignment -name VERILOG_MACRO "NOSOUND=<None>"
 copy_templates() {
-    jtframe parse $PRJ $JTFRAME/target/$TARGET/$TARGET.qpf --target=$TARGET `macros2def` --output $BUILDDIR/$corename.qpf || exit $?
-    jtframe parse $PRJ $JTFRAME/target/$TARGET/$TARGET.qsf --target=$TARGET `macros2def` --output $BUILDDIR/$corename.qsf || exit $?
+    local undef_args=()
+    if [[ $TARGET == de25 ]]; then
+        read -r -a undef_args <<< "$(umacros2undef)"
+    fi
+    jtframe parse $PRJ $JTFRAME/target/$TARGET/$TARGET.qpf --target=$TARGET `macros2def` "${undef_args[@]}" --output $BUILDDIR/$corename.qpf || exit $?
+    jtframe parse $PRJ $JTFRAME/target/$TARGET/$TARGET.qsf --target=$TARGET `macros2def` "${undef_args[@]}" --output $BUILDDIR/$corename.qsf || exit $?
     MACROS_FILE=$PRJPATH/cfg/macros.def
     QSF=$BUILDDIR/$corename.qsf
     # Add definitions in "macros" files
@@ -358,7 +362,7 @@ cache_build_timestamp() {
 # ordinary incremental flow; only remove the framework's default Top partition.
 configure_quartus_reuse() {
     RAPID_RECOMPILE=1
-    if [[ "$BUILD_MODE" = incremental || "$TARGET" = mist || -f .jtcore-no-rapid ]]; then
+    if [[ "$BUILD_MODE" = incremental || "$TARGET" = mist || "$TARGET" = de25 || -f .jtcore-no-rapid ]]; then
         RAPID_RECOMPILE=0
     fi
     if awk '/PARTITION_HIERARCHY/ && !/-to "?\|"?([[:space:]]|$)/ { found=1 }

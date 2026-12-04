@@ -2,6 +2,9 @@ cps3:
   - get:
     - "*.v"
     - timing.sdc
+  - when: [DE25_PLATFORM_V2]
+    get:
+    - de25.sdc
 cps1:
   - get:
     - jtcps1_timing.v

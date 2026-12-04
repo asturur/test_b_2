@@ -30,37 +30,37 @@ You can read the whole license file at http://www.gnu.org/licenses/
 
 module jtnemsis_k5292
 (
-	input               rst_n,          // RESET signal on negative edge
-	input               clk,            // Master clock 49.152 MHz
-	input               pxl_cen,        // 6.144 MHz pixel enable
+	input               wire rst_n,          // RESET signal on negative edge
+	input               wire clk,            // Master clock 49.152 MHz
+	input               wire pxl_cen,        // 6.144 MHz pixel enable
 
-	input               vflp,           // Vertical Flip
-	input               hflp,           // Horizontal Flip
-	input               inter,          // inter/non -> non used (interlace/non-interlace)
-	input               resolution_288_256,        // 288/256 resolution -> non used
+	input               wire vflp,           // Vertical Flip
+	input               wire hflp,           // Horizontal Flip
+	input               wire inter,          // inter/non -> non used (interlace/non-interlace)
+	input               wire resolution_288_256,        // 288/256 resolution -> non used
 
 	output reg          vblank_xx_n,    // inverted Vertical blank sync ?
 	output reg          vblank_n,       // Vertical blank
-	output              hblank_n,       // Horizontal blank == inverted o_256H
-	input               dma_n,          // DMA (used to reset the ORINC)
+	output              wire hblank_n,       // Horizontal blank == inverted o_256H
+	input               wire dma_n,          // DMA (used to reset the ORINC)
 
-	output              csync_n,        // sync clock from pin 33 for monitor CRT
-	output              vsync_n,        // video sync from pin 10 for ?? connected to an external connector
+	output              wire csync_n,        // sync clock from pin 33 for monitor CRT
+	output              wire vsync_n,        // video sync from pin 10 for ?? connected to an external connector
 
-	output       [8:0]  h256_h1,        // Horizontal Pixel counter
-	output       [7:0]  h128_h1_x,      // Horizontal Pixel counter inverted (FLIP)
+	output       wire [8:0]  h256_h1,        // Horizontal Pixel counter
+	output       wire [7:0]  h128_h1_x,      // Horizontal Pixel counter inverted (FLIP)
                                           // o_256H_x is created outside of this chip
-	output              h1_n,           // Horizontal Pixel counter -> 1H inverted
+	output              wire h1_n,           // Horizontal Pixel counter -> 1H inverted
 
-	output              vclk,           // Physical video-clock level at pin 19
+	output              wire vclk,           // Physical video-clock level at pin 19
 
 	// Scanline counter 9bit ( 256V..1V  )
-	output       [7:0]  v128_v1,        // Scanline counter
-	output              v256,           // Separate, because not really the 9th bit of the counter
-	output       [7:0]  v128_v1_x,      // Scanline counter inverted (FLIP)
+	output       wire [7:0]  v128_v1,        // Scanline counter
+	output              wire v256,           // Separate, because not really the 9th bit of the counter
+	output       wire [7:0]  v128_v1_x,      // Scanline counter inverted (FLIP)
 
-	input               orinc,          // ORINC -> Object register increment
-	output       [7:0]  obj_cntr        // object counter
+	input               wire orinc,          // ORINC -> Object register increment
+	output       wire [7:0]  obj_cntr        // object counter
 );
 
 

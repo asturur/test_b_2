@@ -43,7 +43,7 @@ parameter XOR_ROT=0;
 // "OAB,FX volume, high, very high, very low, low;",
 // core-specific settings should start at letter G (i.e. 16)
 
-localparam MISTER= `ifdef MISTER 1 `else 0 `endif;
+localparam MISTER= `ifdef MISTER 1 `elsif DE25 1 `else 0 `endif;
 localparam POCKET= `ifdef POCKET 1 `else 0 `endif;
 
 `ifdef JTFRAME_ARX
@@ -112,9 +112,11 @@ endgenerate
 initial osd_pause = 0;
 `ifndef JTFRAME_OSD_NOCREDITS
 `ifndef MISTER // Only MiST and derivatives can pause via the OSD
+`ifndef DE25
 always @* begin
         osd_pause = status[12];
 end
+`endif
 `endif
 `endif
 

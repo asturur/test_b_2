@@ -5,15 +5,15 @@
 `default_nettype none
 
 module jtnemsis_palram_if(
-    input      [11:1] cpu_addr,
-    input      [15:0] cpu_din,
-    input             cs_n,
-    input             rnw,
-    input             uds_n,
-    input             lds_n,
-    output     [11:1] pal_addr,
-    output     [15:0] pal_din,
-    output     [ 1:0] pal_we
+    input      wire [11:1] cpu_addr,
+    input      wire [15:0] cpu_din,
+    input             wire cs_n,
+    input             wire rnw,
+    input             wire uds_n,
+    input             wire lds_n,
+    output     wire [11:1] pal_addr,
+    output     wire [15:0] pal_din,
+    output     wire [ 1:0] pal_we
 );
 
 assign pal_addr = cpu_addr;

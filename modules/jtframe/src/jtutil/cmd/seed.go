@@ -24,6 +24,7 @@ import (
 
 type seed_config struct {
 	max_trials  int
+	fixed_seed  *int
 	parallel    int
 	jtcore_args []string
 	used_seeds  map[int]bool
@@ -95,6 +96,7 @@ its console output is written to <output>/jtcore.log. Runs invoke jtcore with
 seen so far into the normal release/<target>/ folder. The default output base is:
 	    $JTROOT/cores/<core-name>/seed/<target>
 
+Set JTFRAME_SEED to run a single fitter seed.
 Create a jtseed.last file in the current folder to stop after the current batch.`),
 	Run:  run_seed,
 	Args: cobra.ArbitraryArgs,
@@ -137,6 +139,14 @@ func new_config(flags *pflag.FlagSet, args []string) (*seed_config, error) {
 		used_seeds: make(map[int]bool),
 		random:     rand.New(rand.NewSource(time.Now().UnixNano())),
 	}
+	if raw := os.Getenv("JTFRAME_SEED"); raw != "" {
+		seed, e := strconv.Atoi(raw)
+		if e != nil || seed < 0 {
+			return nil, fmt.Errorf("JTFRAME_SEED must be a non-negative integer")
+		}
+		cfg.fixed_seed = &seed
+		cfg.max_trials = 1
+	}
 	e = validate_core_name(args)
 	if e != nil {
 		return nil, e
@@ -177,9 +187,12 @@ func (cfg *seed_config) prepare() error {
 		return e
 	}
 	cfg.release = info
+	if info.target == "de25" && os.Getenv("DE25_PLATFORM_INPUTS") == "" {
+		return fmt.Errorf("set DE25_PLATFORM_INPUTS to the mounted DE25 board inputs")
+	}
 	cfg.load_core_macros()
 	cfg.release.rbf = strings.ToLower(macros.Get("CORENAME"))
-	cfg.nosta = macros.IsSet("JTFRAME_NOSTA")
+	cfg.nosta = info.target != "de25" && macros.IsSet("JTFRAME_NOSTA")
 	cfg.append_nosta_undef()
 	return nil
 }
@@ -348,6 +361,13 @@ func (cfg *seed_config) copy_if_best(job seed_job, slack string) (string, error)
 		return "", fmt.Errorf("missing RBF for seed %d: %w", job.seed, e)
 	}
 	dst := cfg.release.release_rbf()
+	if cfg.release.target == "de25" {
+		for _, suffix := range []string{".hps-io-hash", ".sha256"} {
+			if e := copy_file(src+suffix, dst+suffix); e != nil {
+				return "", fmt.Errorf("copy DE25 RBF sidecar for seed %d: %w", job.seed, e)
+			}
+		}
+	}
 	e := copy_file(src, dst)
 	if e != nil {
 		return "", fmt.Errorf("copy RBF for seed %d: %w", job.seed, e)
@@ -576,7 +596,7 @@ func get_jtroot() (string, error) {
 func (info seed_release) source_rbf(output string) string {
 	base := output
 	name := info.rbf_name() + ".rbf"
-	if info.is_mister_target() || info.target == "neptuno" {
+	if info.is_mister_target() || info.target == "neptuno" || info.target == "de25" {
 		base = filepath.Join(base, "output_files")
 	}
 	if info.target == "pocket" {
@@ -642,6 +662,9 @@ func copy_file(src, dst string) error {
 }
 
 func (cfg *seed_config) next_seed() int {
+	if cfg.fixed_seed != nil {
+		return *cfg.fixed_seed
+	}
 	seed := 0
 	if cfg.seed_count != 0 || !seed_zero {
 		seed = cfg.random.Intn(32768)

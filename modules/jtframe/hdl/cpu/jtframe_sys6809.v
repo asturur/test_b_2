@@ -171,7 +171,8 @@ module jtframe_sys6809_dma #( parameter
     KONAMI   = 0,   // Enable Konami-1/2 mode
     HD6309   = 0,   // Enable Hitachi 6309 instructions and native mode
     IRQFF    = KONAMI==2,// Add latches for IRQ signals
-    CENDIV   = 1         // set to zero to not divide by four the input cen, implies RECOVERY=0
+    CENDIV   = 1,        // set to zero to not divide by four the input cen, implies RECOVERY=0
+    CLK0_HALF_RATE = 0  // Agilex 5: CPU clock edges align with every second DMA clock edge
 )
 (
     input           rstn,
@@ -293,7 +294,7 @@ module jtframe_sys6809_dma #( parameter
         if( RAM_AW != 0 ) begin
             wire ram_we = ram_cs & ~RnW & cen_Q;
 
-            jtframe_dual_ram #(.AW(RAM_AW)) u_ram(
+            jtframe_dual_ram #(.AW(RAM_AW), .CLK0_HALF_RATE(CLK0_HALF_RATE)) u_ram(
                 // CPU access
                 .clk0   ( clk         ),
                 .data0  ( cpu_dout    ),

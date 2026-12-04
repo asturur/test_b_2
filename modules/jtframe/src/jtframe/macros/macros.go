@@ -81,6 +81,16 @@ func str2macro(a string) string {
 }
 
 func MakeMacros(core, target string, extra ...string) {
+	makeMacros(core, target, extra, nil)
+}
+
+// ResolveOverrides applies command-line selection before deriving clock and
+// memory macros. The release flag must also be visible while reading .def.
+func ResolveOverrides(core, target string, add, discard []string) {
+	makeMacros(core, target, add, discard)
+}
+
+func makeMacros(core, target string, extra, discard []string) {
 	macros = make(map[string]string)
 	if len(extra) > 0 {
 		AddKeyValPairs(extra...)
@@ -88,6 +98,10 @@ func MakeMacros(core, target string, extra ...string) {
 	read_target_macros(target)
 	core_def := ConfigFilePath(core, "macros.def")
 	parse_def(core_def, target)
+	if target == "de25" {
+		AddKeyValPairs(extra...)
+		Remove(discard...)
+	}
 	make_credits_pages(core)
 	make_mr_lf_bram_macro(target)
 	remove_lf_buffer_rotation_conflict()
@@ -135,7 +149,7 @@ func remove_regression_without_hdmi(target string) {
 // DDR continuously for video (LF buffer in DDR or game DDR) have no room for
 // it, so they lose regression. Must run after make_mr_lf_bram_macro.
 func remove_regression_with_ddr_video(target string) {
-	if target != "mister" {
+	if target != "mister" && target != "de25" {
 		return
 	}
 	lf_ddr := IsSet("JTFRAME_LF_BUFFER") && !IsSet("JTFRAME_MR_LF_BRAM")
@@ -151,7 +165,7 @@ func remove_lf_buffer_rotation_conflict() {
 }
 
 func make_mr_lf_bram_macro(target string) {
-	if target == "mister" && IsSet("JTFRAME_LF_BUFFER") && IsSet("JTFRAME_VERTICAL") {
+	if (target == "mister" || target == "de25") && IsSet("JTFRAME_LF_BUFFER") && IsSet("JTFRAME_VERTICAL") {
 		Set("JTFRAME_MR_LF_BRAM", "")
 	}
 }
@@ -321,7 +335,7 @@ func set_separator(target string) {
 	switch target {
 	case "mist", "sidi", "neptuno":
 		separator = ""
-	case "mister", "sockit", "de1soc", "de10std", "sidi128":
+	case "mister", "de25", "sockit", "de1soc", "de10std", "sidi128":
 		separator = "-;"
 	}
 	Set("SEPARATOR", separator)
@@ -433,6 +447,7 @@ func make_clocks(target string) (mclk int) {
 		case "JTFRAME_PLL7159": freq = 7159090
 		case "JTFRAME_PLL6144":
 			switch target {
+			case "de25": freq = 6144000
 			case "MISTER":
 				freq = 6143465 // ideally 6.144000
 			default:
@@ -440,6 +455,7 @@ func make_clocks(target string) (mclk int) {
 			}
 		case "JTFRAME_PLL6293":
 			switch target {
+			case "de25": freq = 6293700
 			case "MISTER":
 				freq = 6293402 // ideally 6.293700
 			default:
@@ -449,6 +465,7 @@ func make_clocks(target string) (mclk int) {
 			freq = 5369318 // drives 42.954544 MHz, doubled to 85.909088 with SDRAM96
 		case "JTFRAME_PLL6671":
 			switch target {
+			case "de25": freq = 6671000
 			case "MISTER":
 				freq = 6670673 // ideally 6.671000
 			default:
@@ -466,6 +483,16 @@ func make_clocks(target string) (mclk int) {
 			}
 		}
 		mclk = freq * 8
+		if target == "de25" {
+			switch pll {
+			case "JTFRAME_PLL5369":
+				mclk = 42954545
+			case "JTFRAME_PLL7159":
+				mclk = 57272727
+			case "JTFRAME_PLL6144", "JTFRAME_PLL6293", "JTFRAME_PLL6671":
+				Set("DE25_GAME_REF_HZ", strconv.Itoa(mclk))
+			}
+		}
 		Set(pll, "") // define a macro with the PLL name
 	} else {
 		Set("JTFRAME_PLL6000", "")

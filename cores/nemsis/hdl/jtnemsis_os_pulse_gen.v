@@ -30,11 +30,11 @@ You can read the whole license file at http://www.gnu.org/licenses/
 module jtnemsis_os_pulse_gen
 #(parameter DELAY=0, DURATION=1)
 (
-    input clk,
-    input trig,
-    input trig_en,
-    output pulse,
-    output [DELAY + DURATION:0] dl
+    input wire clk,
+    input wire trig,
+    input wire trig_en,
+    output wire pulse,
+    output wire [DELAY + DURATION:0] dl
 );
 
 reg trig_prev = 1'b0;
