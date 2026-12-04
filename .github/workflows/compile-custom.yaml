@@ -97,6 +97,16 @@ jobs:
         env:
           GIT_TERMINAL_PROMPT: '0'
 
+      - name: Prepare DE25 build inputs
+        id: de25_inputs
+        if: matrix.target == 'de25'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          platform_dir=$(mktemp -d "$RUNNER_TEMP/de25-platform.XXXXXX")
+          bash modules/jtframe/target/de25/scripts/fetch-build-inputs.sh "$platform_dir"
+          printf 'path=%s\n' "$platform_dir" >> "$GITHUB_OUTPUT"
+
       - name: Prepare Altera license
         id: altera_license
         if: matrix.target == 'de25'
@@ -113,6 +123,7 @@ jobs:
       - id: compile
         env:
           ALTERA_LICENSE_FILE: ${{ steps.altera_license.outputs.path }}
+          DE25_INPUT_DIR: ${{ steps.de25_inputs.outputs.path }}
         run: |
           docker_image=jotego/jtcore20
           if [[ "${{ matrix.target }}" == "mist" ]]; then
@@ -133,6 +144,12 @@ jobs:
             license_mac=${host_id:0:2}:${host_id:2:2}:${host_id:4:2}:${host_id:6:2}:${host_id:8:2}:${host_id:10:2}
             docker_args=(--network bridge --hostname "$license_host" --mac-address "$license_mac"
               --mount "type=bind,src=$ALTERA_LICENSE_FILE,dst=/run/secrets/altera-license.dat,readonly")
+          fi
+
+          if [[ -n "$DE25_INPUT_DIR" ]]; then
+            docker_args+=(--mount "type=bind,src=$DE25_INPUT_DIR,dst=/de25/platform,readonly"
+              -e DE25_PLATFORM_INPUTS=/de25/platform
+              -e DE25_EXPECTED_HPS_IO_HASH_FILE=/de25/platform/menu_v2.rbf.hps-io-hash)
           fi
 
           test -e "cores/${{ matrix.core }}/cfg/macros.def"

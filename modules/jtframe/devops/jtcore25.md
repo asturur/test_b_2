@@ -70,7 +70,9 @@ local server before running `xjtcore.sh`. The server stops when the build exits.
 `compile-custom.yaml` writes the optional `ALTERA_LICENSE` secret to a
 temporary file for DE25 and mounts it at the same path. It reads the hostname
 and NIC ID from the `SERVER` line and uses bridge networking to assign the
-MAC. The GitHub runner setup still needs a license checkout test.
+MAC. The workflow also fetches the matching Platform V2 artifacts and Terasic
+Rev. B sources, verifies their SHA-256 digests, and mounts the board inputs
+read-only. A GitHub-hosted license checkout still needs verification.
 
 ## Run a core build
 
