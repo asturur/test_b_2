@@ -24,6 +24,7 @@ import (
 
 type seed_config struct {
 	max_trials  int
+	fixed_seed  *int
 	parallel    int
 	jtcore_args []string
 	used_seeds  map[int]bool
@@ -95,6 +96,7 @@ its console output is written to <output>/jtcore.log. Runs invoke jtcore with
 seen so far into the normal release/<target>/ folder. The default output base is:
 	    $JTROOT/cores/<core-name>/seed/<target>
 
+Set JTFRAME_SEED to run a single fitter seed.
 Create a jtseed.last file in the current folder to stop after the current batch.`),
 	Run:  run_seed,
 	Args: cobra.ArbitraryArgs,
@@ -136,6 +138,14 @@ func new_config(flags *pflag.FlagSet, args []string) (*seed_config, error) {
 		parallel:   parallel,
 		used_seeds: make(map[int]bool),
 		random:     rand.New(rand.NewSource(time.Now().UnixNano())),
+	}
+	if raw := os.Getenv("JTFRAME_SEED"); raw != "" {
+		seed, e := strconv.Atoi(raw)
+		if e != nil || seed < 0 {
+			return nil, fmt.Errorf("JTFRAME_SEED must be a non-negative integer")
+		}
+		cfg.fixed_seed = &seed
+		cfg.max_trials = 1
 	}
 	e = validate_core_name(args)
 	if e != nil {
@@ -652,6 +662,9 @@ func copy_file(src, dst string) error {
 }
 
 func (cfg *seed_config) next_seed() int {
+	if cfg.fixed_seed != nil {
+		return *cfg.fixed_seed
+	}
 	seed := 0
 	if cfg.seed_count != 0 || !seed_zero {
 		seed = cfg.random.Intn(32768)

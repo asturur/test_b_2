@@ -11,6 +11,10 @@ on:
         description: Comma-separated FPGA targets
         required: true
         type: string
+      seed:
+        description: Run one fitter seed. Leave blank for the default seed search.
+        required: false
+        type: string
 
 jobs:
   # Compilation jobs do not run in the private mirror.
@@ -125,6 +129,7 @@ jobs:
         env:
           ALTERA_LICENSE_FILE: ${{ steps.altera_license.outputs.path }}
           DE25_INPUT_DIR: ${{ steps.de25_inputs.outputs.path }}
+          JTFRAME_SEED: ${{ inputs.seed }}
         run: |
           docker_image=jotego/jtcore20
           if [[ "${{ matrix.target }}" == "mist" ]]; then
@@ -155,14 +160,16 @@ jobs:
 
           test -e "cores/${{ matrix.core }}/cfg/macros.def"
 
+          mkdir -p log
           echo "Using Docker image $docker_image"
-          docker run "${docker_args[@]}" -e BETAKEY=${{ secrets.BETAKEY }} -v "$(pwd)":/jtcores "$docker_image" /jtcores/modules/jtframe/devops/xjtcore.sh "${{ matrix.core }}" "${{ matrix.target }}"
+          docker run "${docker_args[@]}" -e BETAKEY=${{ secrets.BETAKEY }} -e JTFRAME_SEED -v "$(pwd)":/jtcores "$docker_image" /jtcores/modules/jtframe/devops/xjtcore.sh "${{ matrix.core }}" "${{ matrix.target }}" 2>&1 | tee log/compile.log
 
       # Ship the build log, including the timing results, for every compile.
       # jtframe/bin/jtcore writes it to log/<target>/<core>.log inside the
       # container, which maps to ./log/<target>/<core>.log on the runner via
       # the $(pwd) -> /jtcores bind mount.
-      - id: upload-log
+      - name: Upload compile logs
+        id: upload-log
         if: always()
         uses: actions/upload-artifact@v6
         with:
