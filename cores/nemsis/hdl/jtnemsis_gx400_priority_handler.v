@@ -28,8 +28,6 @@ You can read the whole license file at http://www.gnu.org/licenses/
 //  Part of the K0005293 Konami custom chip.
 //  Implemented in a PAL in the bootleg version.
 
-`default_nettype none
-
 /*
 
 This module implements the priority handler of the GX400 video. Each tile on both
@@ -85,14 +83,14 @@ Notes:
 
 module jtnemsis_gx400_priority_handler
 (
-	input      wire [3:0]  tm_a_pr,        // PR4_TM-A, PR3_TM-A, PR2_TM-A, PR1_TM-A
-	input      wire [1:0]  tm_b_pr,        // PR2_TM-B, PR1_TM-B
-	input      wire [3:0]  obj_color,
-	input             wire tm_a_px_trans,  // Tilemap A pixel is transparent (active low)
-	input             wire tm_b_px_trans,  // Tilemap B pixel is transparent (active low)
+	input      [3:0]  tm_a_pr,        // PR4_TM-A, PR3_TM-A, PR2_TM-A, PR1_TM-A
+	input      [1:0]  tm_b_pr,        // PR2_TM-B, PR1_TM-B
+	input      [3:0]  obj_color,
+	input             tm_a_px_trans,  // Tilemap A pixel is transparent (active low)
+	input             tm_b_px_trans,  // Tilemap B pixel is transparent (active low)
 
-	output            wire s0_n,           // Already inverted, to facilitate reasoning
-	output            wire s1_n            // |
+	output            s0_n,           // Already inverted, to facilitate reasoning
+	output            s1_n            // |
 );
 
 localparam [4:0] TMM_A = 5'd0,

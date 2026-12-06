@@ -166,11 +166,16 @@ case $TARGET in
         fi;;
 esac
 export PATH=$PATH:$JTFRAME/bin
+target_scripts=$JTFRAME/target/$TARGET/scripts
 
 if [[ "$SKIP_COMPILE" = FALSE && "$SIM" = FALSE ]]; then
     cache_build_timestamp
 fi
 make_macros_env_vars
+source_only=0
+if [[ -n "${JTFRAME_BUILD_INPUTS:-}" && -z "${!JTFRAME_BUILD_INPUTS:-}" ]]; then
+    source_only=1
+fi
 # lower case version
 corename=${CORENAME,,}
 
@@ -198,7 +203,7 @@ fi
 
 ################ compilation
 if [ $SKIP_COMPILE = FALSE ]; then
-    if [[ "$TARGET" != de25 || -n "${DE25_PLATFORM_INPUTS:-}" ]] && ! which quartus_sh>/dev/null; then
+    if [[ "$source_only" = 0 ]] && ! which quartus_sh>/dev/null; then
         echo -e "${rBG}ERROR:${NC}${wBG} cannot find quartus_sh in the path. Please add the correct path${NC}"
         echo -e "      ${wBG} to the PATH environment variable${NC}"
         exit 1
@@ -262,17 +267,11 @@ if [ $SKIP_COMPILE = FALSE ]; then
         # Create the QIP file
         if [ -e $CORES/$PRJ/cfg/mem.yaml ]; then jtframe mem $PRJ --target=$TARGET $LOCAL_GEN $NODBG || exit $?; fi
         jtframe mmr $PRJ
-        if [ "$TARGET" = de25 ]; then
-            jtframe files syn "$PRJ" --target="$TARGET" $LOCAL_GEN $(macros2def) $(umacros2undef) || exit $?
-        else
-            jtframe files syn "$PRJ" --target="$TARGET" $LOCAL_GEN || exit $?
+        jtframe files syn "$PRJ" --target="$TARGET" $LOCAL_GEN $(macros2def) $(umacros2undef) || exit $?
+        if grep -q '/fx68k/hdl/fx68k.sv$' files.qip; then
+            ln -srf "$MODULES/fx68k/hdl/microrom.mem" "$MODULES/fx68k/hdl/nanorom.mem" . || exit 1
         fi
-        if [ "$TARGET" = de25 ]; then
-            if grep -q '/fx68k/hdl/fx68k.sv$' files.qip; then
-                ln -srf "$MODULES/fx68k/hdl/microrom.mem" "$MODULES/fx68k/hdl/nanorom.mem" . || exit 1
-            fi
-            if [[ -z "${DE25_PLATFORM_INPUTS:-}" ]]; then exit 0; fi
-        fi
+        if [[ "$source_only" = 1 ]]; then exit 0; fi
         # Compilation
         if ! compile_quartus; then
             grep -i error "$LOG" -A 2
@@ -286,7 +285,7 @@ if [ $SKIP_COMPILE = FALSE ]; then
         fi
         MAP_RPT=$RPTPATH/$corename.map.rpt
         LATCH_RPT=$RPTPATH/jt$PRJ.map.rpt
-        if [[ "$TARGET" = de25 ]]; then
+        if [[ -f "$RPTPATH/$corename.syn.rpt" ]]; then
             MAP_RPT=$RPTPATH/$corename.syn.rpt
             LATCH_RPT=$MAP_RPT
         fi
@@ -352,28 +351,16 @@ if [ $SKIP_COMPILE = FALSE ]; then
             fi
         fi
         report_sdc_problems "$RPTPATH"
-        if [[ "$TARGET" = de25 ]]; then
-            de25_scripts=$JTFRAME/target/de25/scripts
-            "$de25_scripts/check-timing-summary.sh" "$RPTPATH/$corename.sta.summary" "$STA_LOG"
-            case $? in
-                0) ;;
-                1) FAIL=1 ;;
-                *) echo "ERROR: Invalid DE25 timing report"; exit 1 ;;
-            esac
-            if [[ "$FAIL" = 0 ]]; then
-                de25_inputs=$(cd "$JTROOT" && cd -- "$DE25_PLATFORM_INPUTS" && pwd) || exit 1
-                "$de25_scripts/make-hps-first-rbf.sh" "$OUTPUTDIR/$corename.sof" \
-                    "$OUTPUTDIR/$corename.rbf" "$de25_inputs/u-boot-spl-dtb.hex" || {
-                        echo "ERROR: DE25 HPS-first RBF conversion failed"
-                        exit 1
-                    }
-            fi
+        if [[ -x "$target_scripts/make-rbf.sh" ]]; then
+            "$target_scripts/make-rbf.sh" "$OUTPUTDIR/$corename.sof" "$OUTPUTDIR/$corename.rbf" || {
+                echo "ERROR: $TARGET RBF conversion failed"
+                exit 1
+            }
         fi
         if [ "$FAIL" = 0 ]; then
             echo PASS
         else
             echo FAIL
-            if [[ "$TARGET" = de25 ]]; then exit "$FAIL"; fi
         fi
     else
         # Simulation
@@ -403,8 +390,7 @@ if [ $SEED != 1 ]; then
     SEED_SUFFIX=_$SEED
 fi
 
-# Do not use [[ ]] in this if statement !!
-if is_mister_family || test $TARGET = neptuno || test $TARGET = de25; then
+if rbf_in_output_files; then
     echo $TARGET
     RBF=$BUILDDIR/$OUTPUTDIR/$corename.rbf
 else
@@ -440,9 +426,10 @@ if [[ "$FAIL" = 0  && "$NOCOPY" = 0 ]]; then
     BINRBF=$BINFOLDER/$corename.$EXT
     mkdir -p $(dirname $BINRBF)
     cp -v $RBF $BINRBF || exit 1
-    if [[ "$TARGET" = de25 ]]; then
-        cp -v "$RBF.hps-io-hash" "$RBF.sha256" "$BINFOLDER/" || exit 1
-    fi
+    IFS=, read -r -a sidecars <<< "${JTFRAME_RBF_SIDECARS:-}"
+    for suffix in "${sidecars[@]}"; do
+        cp -v "$RBF$suffix" "$BINRBF$suffix" || exit 1
+    done
     if [ ! -z "$JTBIN2SD" ]; then jtbin2sd $JTBIN2SD; fi
 elif [ ! -z "$VERBOSE" ]; then
     echo "Skipping copy to release"

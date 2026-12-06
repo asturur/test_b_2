@@ -25,41 +25,39 @@ You can read the whole license file at http://www.gnu.org/licenses/
 //  K0005293 Priority Handler
 //================================================================================
 
-`default_nettype none
-
 module jtnemsis_k5293
 (
-	input             wire rst,
-	input             wire clk,            // Pin 23
-	input             wire pxl_cen,           // |
+	input             rst,
+	input             clk,            // Pin 23
+	input             pxl_cen,           // |
 
-	input             wire shift_a1_clkd,  // Pin 18
-	input             wire shift_a2_clkd,  // Pin 17
-	input             wire shift_b_clkd,   // Pin 19
-	input             wire h2_clkd,       // Pin 21
-	input             wire h4_clkd,       // Pin 20
+	input             shift_a1_clkd,  // Pin 18
+	input             shift_a2_clkd,  // Pin 17
+	input             shift_b_clkd,   // Pin 19
+	input             h2_clkd,       // Pin 21
+	input             h4_clkd,       // Pin 20
 
-	output            wire tm_a_hflip,     // Pin 36
-	output            wire tm_b_hflip,     // Pin 37
+	output            tm_a_hflip,     // Pin 36
+	output            tm_b_hflip,     // Pin 37
 
 	// Pins 3–10, 15–16
-	input      wire [ 3:0] tm_a_px_data,   // Tilemap A pixel data
-	input             wire tm_a_px_trans,  // Tilemap A pixel is transparent (active low)
-	input      wire [ 3:0] tm_b_px_data,   // Tilemap B pixel data
-	input             wire tm_b_px_trans,  // Tilemap B pixel is transparent (active low)
+	input      [ 3:0] tm_a_px_data,   // Tilemap A pixel data
+	input             tm_a_px_trans,  // Tilemap A pixel is transparent (active low)
+	input      [ 3:0] tm_b_px_data,   // Tilemap B pixel data
+	input             tm_b_px_trans,  // Tilemap B pixel is transparent (active low)
 
-	input             wire hflip,          // Pin 56
+	input             hflip,          // Pin 56
 
-	input      wire [ 3:0] tile_priority,  // PR, Pins 11–14
-	input             wire vhff,           // Pin 57
-	input      wire [ 6:0] vram2_data,     // VC
+	input      [ 3:0] tile_priority,  // PR, Pins 11–14
+	input             vhff,           // Pin 57
+	input      [ 6:0] vram2_data,     // VC
 
-	input      wire [15:0] obj_px_data,    // DQ
+	input      [15:0] obj_px_data,    // DQ
 
 	output reg [10:0] color_ram_addr, // CD
 	output reg [ 1:0] color_source,   // internal selected layer: 1=A, 2=B, 0=object
 
-	input             wire h1_n            // Pin 22
+	input             h1_n            // Pin 22
 );
 
 wire [11:0]    tm_a_4hd_latched, tm_a_2hd_latched, tm_a_shift_a1_latched;

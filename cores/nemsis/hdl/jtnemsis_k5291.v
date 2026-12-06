@@ -44,36 +44,34 @@ You can read the whole license file at http://www.gnu.org/licenses/
     EPM7128 can hold this model. Consumes about 105 macrocells.
 */
 
-`default_nettype none
-
 module jtnemsis_k5291
 (
-    input                   wire clk,
-    input                   wire pxl_cen,
+    input                   clk,
+    input                   pxl_cen,
 
     //flips
-    input                   wire hflip,
-    input                   wire vflip,
+    input                   hflip,
+    input                   vflip,
 
     //pixel counter
-    input           wire [6:0]   hcntr_bus, //see below
-    input           wire [7:0]   vcntr_bus, //see below
-    input                   wire h256_n,
-    input                   wire h128a,
+    input           [6:0]   hcntr_bus, //see below
+    input           [7:0]   vcntr_bus, //see below
+    input                   h256_n,
+    input                   h128a,
 
     //scroll data bus
-    input           wire [7:0]   scroll_data_bus,
+    input           [7:0]   scroll_data_bus,
 
     //tile graphic data "line" address bus
-    output          wire [2:0]   tile_line_addr_bus,
+    output          [2:0]   tile_line_addr_bus,
 
     //tile palette/properties/pointer RAM address bus
     output  reg     [11:0]  vram_addr_bus,
 
     //???
-    output                  wire shift_a1,
-    output                  wire shift_a2,
-    output                  wire shift_b
+    output                  shift_a1,
+    output                  shift_a2,
+    output                  shift_b
 );
 // Module-scope signal declarations.
 

@@ -55,12 +55,7 @@ func Run(set_args Args) {
 
 func prepare_macros() {
 	arg_macros := strings.Split(args.AddMacro, ",")
-	if args.Target == "de25" {
-		macros.ResolveOverrides(args.Corename, args.Target, arg_macros, args.Discard)
-		return
-	}
-	macros.MakeMacros(args.Corename, args.Target)
-	macros.AddKeyValPairs(arg_macros...)
+	macros.ResolveOverrides(args.Corename, args.Target, arg_macros, args.Discard)
 }
 
 func collect_target() ([]string,error) {

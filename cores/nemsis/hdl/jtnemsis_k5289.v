@@ -76,24 +76,22 @@ GND    |_|21         22|_| GND
 
 */
 
-`default_nettype none
-
 module jtnemsis_k5289
 (
-	input               wire rst_n,    // RESET signal
-	input               wire clk,      // Main clock
-	input               wire sound_cen,      // Clock enable
+	input               rst_n,    // RESET signal
+	input               clk,      // Main clock
+	input               sound_cen,      // Clock enable
 
-	input               wire ld1,      //
-	input               wire tg1,      //
+	input               ld1,      //
+	input               tg1,      //
 
-	input               wire ld2,      //
-	input               wire tg2,      //
+	input               ld2,      //
+	input               tg2,      //
 
-	input     wire [11:0]    counter,  // 12 bits input counter to play frequency
+	input     [11:0]    counter,  // 12 bits input counter to play frequency
 
-	output     wire [4:0]    q1,       // 5 bits output
-	output     wire [4:0]    q2        // 5 bits output
+	output     [4:0]    q1,       // 5 bits output
+	output     [4:0]    q2        // 5 bits output
 );
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

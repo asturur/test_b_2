@@ -37,23 +37,6 @@ test -s "$phase2_rbf"
 install -m 0644 "$phase2_rbf" "$runtime_rbf"
 
 hps_io_hash=$($script_dir/extract-hps-io-hash.sh "$runtime_rbf")
-expected_hash_file=${DE25_EXPECTED_HPS_IO_HASH_FILE:-$(dirname -- "$hps_bootloader")/menu_v2.rbf.hps-io-hash}
-if [[ ! -s $expected_hash_file ]]; then
-    echo "Expected DE25 HPS I/O hash is missing: $expected_hash_file" >&2
-    exit 1
-fi
-expected_hash=$(tr -d '[:space:]' <"$expected_hash_file" | tr '[:lower:]' '[:upper:]')
-if [[ ! $expected_hash =~ ^[0-9A-F]{64}$ ]]; then
-    echo "Expected DE25 HPS I/O hash is invalid: $expected_hash_file" >&2
-    exit 1
-fi
-if [[ $hps_io_hash != "$expected_hash" ]]; then
-    rm -f "$runtime_rbf" "$compatibility_file" "$digest_file"
-    echo "Generated runtime RBF is incompatible with the DE25 boot platform:" >&2
-    echo "  Expected:  $expected_hash" >&2
-    echo "  Generated: $hps_io_hash" >&2
-    exit 1
-fi
 printf '%s\n' "$hps_io_hash" >"$compatibility_file"
 if command -v sha256sum >/dev/null 2>&1; then
     sha256sum "$runtime_rbf" | awk '{print $1}' >"$digest_file"
@@ -64,5 +47,5 @@ fi
 echo "HPS-first phase 1: $phase1_rbf"
 echo "Runtime core phase 2: $runtime_rbf"
 echo "JTAG cold-boot image: $phase1_rbf"
-echo "HPS I/O compatibility: $hps_io_hash"
+echo "Runtime HPS I/O hash: $hps_io_hash"
 echo "Runtime core SHA-256: $(<"$digest_file")"

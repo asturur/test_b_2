@@ -85,66 +85,64 @@ e7f2b11d 2022-04-24T15:10:00Z Add new_vblank_n test in ATTR_LATCHING_S1 state of
     use these terms in variable names.
 */
 
-`default_nettype none
-
 module jtnemsis_k5295
 #(parameter               __ENABLE_DOUBLE_HEIGHT_MODE = 1'b0)
 (
     //emulator
-    input            wire clk,
-    input            wire pxl_cen_n,
+    input            clk,
+    input            pxl_cen_n,
 
     //timings
-    input            wire dma_n,
-    input            wire vblankh_n,
-    input            wire vblank_n,
-    input            wire hblank_n,
-    input            wire abs_4h,
-    input            wire abs_2h,
-    input            wire abs_1h,
-    input            wire champx,
-    input            wire objwr,
+    input            dma_n,
+    input            vblankh_n,
+    input            vblank_n,
+    input            hblank_n,
+    input            abs_4h,
+    input            abs_2h,
+    input            abs_1h,
+    input            champx,
+    input            objwr,
 
     //flip
-    input            wire flip,
+    input            flip,
 
     //clocked shift
-    input    wire [7:0]   objdata,
-    output    wire [2:0]   ora,
+    input    [7:0]   objdata,
+    output    [2:0]   ora,
 
     //framebuffer CAS
-    output            wire cas,
+    output            cas,
 
     //framebuffer
 `ifdef GX400_UNFOLD_DRAM_ADDR
-    output   wire [15:0]   fa, //ODD BUFFER
-    output   wire [15:0]   fb, //EVEN BUFFER
+    output   [15:0]   fa, //ODD BUFFER
+    output   [15:0]   fb, //EVEN BUFFER
 `else
-    output    wire [7:0]   fa, //ODD BUFFER
-    output    wire [7:0]   fb, //EVEN BUFFER
+    output    [7:0]   fa, //ODD BUFFER
+    output    [7:0]   fb, //EVEN BUFFER
 `endif
 
     output  reg             xa7,
     output  reg             xb7,
 
     //peripheral control signals
-    input            wire objhl,
+    input            objhl,
     output  reg             chaov,
-    output            wire orinc,
+    output            orinc,
 
     //005294 control signals
     output  reg             wrtime2,
-    output            wire colorlatch_n,
-    output            wire xpos_d0,
+    output            colorlatch_n,
+    output            xpos_d0,
     output  reg             pixellatch_wait_dly_n,
-    output            wire latch_a_d2,
-    output    wire [2:0]   pixelsel,
+    output            latch_a_d2,
+    output    [2:0]   pixelsel,
 
     //CHARRAM address
 `ifdef GX400_UNFOLD_DRAM_ADDR
-    output   wire [13:0]   oca
+    output   [13:0]   oca
 `else
-    output    wire [7:0]   oca
+    output    [7:0]   oca
 `endif
 );
 

@@ -49,4 +49,4 @@
 
 [submodule "modules/tms34010"]
 	path = modules/tms34010
-	url = https://github.com/niknakniknak/TMS34010_sv.git
+	url = https://github.com/asturur/TMS34010_sv.git

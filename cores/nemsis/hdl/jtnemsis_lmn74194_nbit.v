@@ -28,17 +28,15 @@
 //  Based on jt74194 from jt74.v.
 //================================================================================
 
-`default_nettype none
-
 module jtnemsis_lmn74194_nbit #(parameter N=4)
 (
-    input              wire clk,
-    input              wire cen,
-    input              wire clr,
-    input      wire [  1:0] S,    // mode select
-    input      wire [N-1:0] D,    // parallel input, N bits
-    input              wire R,    // right feed
-    input              wire L,    // left feed
+    input              clk,
+    input              cen,
+    input              clr,
+    input      [  1:0] S,    // mode select
+    input      [N-1:0] D,    // parallel input, N bits
+    input              R,    // right feed
+    input              L,    // left feed
     output reg [N-1:0] Q     // parallel output, N bits
 );
 

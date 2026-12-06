@@ -109,21 +109,22 @@ QUARTUS_INSTALL=/path/to/altera modules/jtframe/devops/build-dockers.sh --jtcore
 ```
 
 Supply the Quartus license server at runtime through `LM_LICENSE_FILE`.
-Mount the matching DE25 Platform V2 QDB, Menu I/O hash and bootloader as
-`DE25_PLATFORM_INPUTS` for the build. DE25 owns the timing and HPS-first packaging scripts. Use the pristine
+Mount the DE25 Platform V2 QDB and bootloader as
+`DE25_PLATFORM_INPUTS` for the build. Use the pristine
 Rev. B Terasic GHRD as `terasic-ghrd/` in the inputs directory or set
 `DE25_GHRD` to its separately mounted directory. The inputs directory uses
 the following filenames.
 
 - `de25_mister_hps_fdcd_synth.qdb`
-- `menu_v2.rbf.hps-io-hash`
 - `u-boot-spl-dtb.hex`
 
 With the checkout mounted at `/jtcores`, run
 `/jtcores/modules/jtframe/devops/xjtcore.sh gng de25` as the image command.
 The shared runner uses `jtutil seed` for the Quartus build. The DE25 Quartus
-project prepares the HPS system in its pre-flow hook. `jtcore` checks timing
-and the HPS I/O hash. The selected RBF and its hash sidecars land in
+project prepares the HPS system in its pre-flow hook. DE25 uses the shared
+timing policy, including `--nosta` for test builds. Its converter records the
+runtime RBF's HPS I/O hash and checksum for the board loader. The selected RBF
+and its sidecars land in
 `release/de25/`, with MRAs under `release/mra/`,
 ready for the same release artifact upload used by MiSTer.
 

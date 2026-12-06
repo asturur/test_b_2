@@ -6,7 +6,7 @@ These notes record the changes that came out of testing JTCORES on the DE25-Nano
 
 - The DE25 project owns its HPS preparation hook. Quartus uses the same pre-flow mechanism as MiSTer. DE25's hook prepares the Agilex 5 HPS and LPDDR4 files from the Terasic reference design. The shared runner calls the normal Quartus compile command for both targets. Commits `a857e46` and `81c545d`. [DE25 project settings](de25.qsf)
 - DE25 defines `FAMILY_AGILEX5=1`. The JTFRAME RAM with a dedicated read port and write port uses an M20K block when this macro is defined. The default M9K hint remains available for the other targets. Commit `760b5e4`. [Target macros](target.def) · [RAM declaration](../../hdl/ram/jtframe_rpwp_ram.v#L24)
-- Packaging checks that each core RBF expects the same ARM I/O and LPDDR4 settings already configured by the DE25 Menu boot image. Quartus records those settings as an HPS I/O compatibility fingerprint. The build compares the RBF's fingerprint with the expected value in `menu_v2.rbf.hps-io-hash`. [Packaging check](scripts/make-hps-first-rbf.sh#L39)
+- Early builds compared the runtime RBF's HPS I/O hash with a reference from the Menu boot image. Packaging now records the runtime hash and checksum for the DE25 loader, which checks them when loading the core. [RBF conversion](scripts/make-hps-first-rbf.sh#L39)
 
 ## 1942
 

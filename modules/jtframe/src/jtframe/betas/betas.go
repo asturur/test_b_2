@@ -41,7 +41,7 @@ func IsBeta(core string) bool {
 }
 
 func IsBetaFor(core, target string) bool {
-    return all.isBetaFor(core,target) || (target == "de25" && all.isBetaFor(core,"mister"))
+    return all.isBetaFor(core,target)
 }
 
 func ListBetas() BetaCores {

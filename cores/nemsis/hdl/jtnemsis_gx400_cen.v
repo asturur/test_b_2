@@ -56,21 +56,19 @@ With GX400_ADJUSTED_PLL:
 ] }
 */
 
-`default_nettype none
-
 module jtnemsis_gx400_cen(
-    input  wire rst,
-    input  wire clk,     // 48 MHz
-    input  wire vsync60,
+    input  rst,
+    input  clk,     // 48 MHz
+    input  vsync60,
 
-    output wire cen_12,
-    output wire cen_6,
-    output wire cen_6b,
-    output wire clk6,
-    output wire cen_9,
-    output wire cen_3p5,
-    output wire cen_1p7,
-    output wire audio_div_cen
+    output cen_12,
+    output cen_6,
+    output cen_6b,
+    output clk6,
+    output cen_9,
+    output cen_3p5,
+    output cen_1p7,
+    output audio_div_cen
 );
 
 wire       cen9_unused;

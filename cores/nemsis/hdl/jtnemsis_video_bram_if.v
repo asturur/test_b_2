@@ -5,44 +5,42 @@
 // Storage and synchronous read latency are supplied by JTFRAME's generated
 // dual-port BRAM wrapper.
 
-`default_nettype none
-
 module jtnemsis_video_bram_if(
-    input      wire [15:1] cpu_addr,
-    input      wire [15:0] cpu_din,
-    input             wire uds_n,
-    input             wire lds_n,
-    input             wire rnw,
-    input             wire chacs_n,
-    input             wire objram_n,
-    input             wire vcs1,
-    input             wire vcs2,
-    input             wire vzcs,
+    input      [15:1] cpu_addr,
+    input      [15:0] cpu_din,
+    input             uds_n,
+    input             lds_n,
+    input             rnw,
+    input             chacs_n,
+    input             objram_n,
+    input             vcs1,
+    input             vcs2,
+    input             vzcs,
 
-    output     wire [10:0] scroll_cpu_addr,
-    output     wire [ 7:0] scroll_cpu_din,
-    output            wire scroll_cpu_we,
-    input      wire [ 7:0] scroll_cpu_dout,
+    output     [10:0] scroll_cpu_addr,
+    output     [ 7:0] scroll_cpu_din,
+    output            scroll_cpu_we,
+    input      [ 7:0] scroll_cpu_dout,
 
-    output     wire [10:0] obj_cpu_addr,
-    output     wire [ 7:0] obj_cpu_din,
-    output            wire obj_cpu_we,
-    input      wire [ 7:0] obj_cpu_dout,
+    output     [10:0] obj_cpu_addr,
+    output     [ 7:0] obj_cpu_din,
+    output            obj_cpu_we,
+    input      [ 7:0] obj_cpu_dout,
 
-    output     wire [12:1] vram1_cpu_addr,
-    output     wire [15:0] vram1_cpu_din,
-    output     wire [ 1:0] vram1_cpu_we,
-    input      wire [15:0] vram1_cpu_dout,
+    output     [12:1] vram1_cpu_addr,
+    output     [15:0] vram1_cpu_din,
+    output     [ 1:0] vram1_cpu_we,
+    input      [15:0] vram1_cpu_dout,
 
-    output     wire [11:0] vram2_cpu_addr,
-    output     wire [ 7:0] vram2_cpu_din,
-    output            wire vram2_cpu_we,
-    input      wire [ 7:0] vram2_cpu_dout,
+    output     [11:0] vram2_cpu_addr,
+    output     [ 7:0] vram2_cpu_din,
+    output            vram2_cpu_we,
+    input      [ 7:0] vram2_cpu_dout,
 
-    output     wire [15:2] char_cpu_addr,
-    output     wire [31:0] char_cpu_din,
-    output     wire [ 3:0] char_cpu_we,
-    input      wire [31:0] char_cpu_dout,
+    output     [15:2] char_cpu_addr,
+    output     [31:0] char_cpu_din,
+    output     [ 3:0] char_cpu_we,
+    input      [31:0] char_cpu_dout,
 
     output reg [15:0] cpu_dout
 );
@@ -89,5 +87,3 @@ always @* begin
 end
 
 endmodule
-
-`default_nettype wire

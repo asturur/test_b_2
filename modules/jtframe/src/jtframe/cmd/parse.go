@@ -58,13 +58,7 @@ var funcMap = template.FuncMap{
 
 func parse_txt(corename, tpath, newdef string) ([]byte, error) {
 	add, discard := strings.Split(newdef, ","), strings.Split(extra_undef, ",")
-	if target == "de25" {
-		macros.ResolveOverrides(corename, target, add, discard)
-	} else {
-		macros.MakeMacros(corename, target)
-		macros.AddKeyValPairs(add...)
-	}
-	macros.Remove(discard...)
+	macros.ResolveOverrides(corename, target, add, discard)
 
 	basename := filepath.Base(tpath)
 	t, e := template.New(basename).Funcs(sprig.FuncMap()).Funcs(funcMap).ParseFiles(tpath)

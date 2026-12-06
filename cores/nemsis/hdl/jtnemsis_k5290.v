@@ -25,42 +25,40 @@ You can read the whole license file at http://www.gnu.org/licenses/
 //  K0005290 Tileline Latch
 //================================================================================
 
-`default_nettype none
-
 // These ascending 4-bit buses preserve the PCB's first-to-last pixel naming
 // and the existing nibble rotation. Keep their declared range for bit order.
 /* verilator lint_off ASCRANGE */
 
 module jtnemsis_k5290
 (
-	input                 wire rst,            // RESET signal on pos edge
-	input                 wire clk,            // Main clock 48 MHz
-	input                 wire pxl_cen,        // clock Pixel 6MHz
+	input                 rst,            // RESET signal on pos edge
+	input                 clk,            // Main clock 48 MHz
+	input                 pxl_cen,        // clock Pixel 6MHz
 
-	input                 wire aff,            // Tile A Flip
-	input                 wire bff,            // Tile B Flip
+	input                 aff,            // Tile A Flip
+	input                 bff,            // Tile B Flip
 
-	input                 wire u9e_pin3,       // PCB U9E pin 3
-	input                 wire u9e_pin11,      // PCB U9E pin 11
-	input                 wire u9e_pin6,       // PCB U9E pin 6
-	input                 wire u9e_pin8,      // PCB U9E pin 8
+	input                 u9e_pin3,       // PCB U9E pin 3
+	input                 u9e_pin11,      // PCB U9E pin 11
+	input                 u9e_pin6,       // PCB U9E pin 6
+	input                 u9e_pin8,      // PCB U9E pin 8
 
-	input          wire [0:3]  a,              // Input 4bit data from char ram
-	input          wire [0:3]  b,              // Input 4bit data from char ram
-	input          wire [0:3]  c,              // Input 4bit data from char ram
-	input          wire [0:3]  d,              // Input 4bit data from char ram
-	input          wire [0:3]  e,              // Input 4bit data from char ram
-	input          wire [0:3]  f,              // Input 4bit data from char ram
-	input          wire [0:3]  g,              // Input 4bit data from char ram
-	input          wire [0:3]  h,              // Input 4bit data from char ram
+	input          [0:3]  a,              // Input 4bit data from char ram
+	input          [0:3]  b,              // Input 4bit data from char ram
+	input          [0:3]  c,              // Input 4bit data from char ram
+	input          [0:3]  d,              // Input 4bit data from char ram
+	input          [0:3]  e,              // Input 4bit data from char ram
+	input          [0:3]  f,              // Input 4bit data from char ram
+	input          [0:3]  g,              // Input 4bit data from char ram
+	input          [0:3]  h,              // Input 4bit data from char ram
 
-	input                 wire hd2,            // Horizontal Pixel (counter bus)
-	input                 wire hd4_n,          // Horizontal Pixel (counter bus)
+	input                 hd2,            // Horizontal Pixel (counter bus)
+	input                 hd4_n,          // Horizontal Pixel (counter bus)
 
-	output                wire tm_a_px_trans,  // Tilemap A pixel is transparent (active low)
-	output         wire [3:0]  tm_a_pixels,    // Tilemap A pixel data
+	output                tm_a_px_trans,  // Tilemap A pixel is transparent (active low)
+	output         [3:0]  tm_a_pixels,    // Tilemap A pixel data
 
-	output                wire tm_b_px_trans,  // Tilemap B pixel is transparent (active low)
+	output                tm_b_px_trans,  // Tilemap B pixel is transparent (active low)
 	output  reg    [3:0]  tm_b_pixels     // Tilemap B pixel data
 );
 

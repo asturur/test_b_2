@@ -34,28 +34,26 @@ You can read the whole license file at http://www.gnu.org/licenses/
 cd271ce6 2021-12-07T06:19:25Z Fix an ambiguous timing problem
 */
 
-`default_nettype none
-
 module jtnemsis_k5294
 (
-    input            wire clk,
-    input            wire pxl_cen_n,
+    input            clk,
+    input            pxl_cen_n,
 
-    input    wire [31:0]  gfxdata,
-    input    wire [3:0]   oc,
+    input    [31:0]  gfxdata,
+    input    [3:0]   oc,
 
-    input            wire tilelinelatch_n,
+    input            tilelinelatch_n,
 
     output  reg     [7:0]   da,
     output  reg     [7:0]   db,
 
     //005294 control signals
-    input            wire wrtime2,
-    input            wire colorlatch_n,
-    input            wire xpos_d0,
-    input            wire pixellatch_wait_n,
-    input            wire latch_a_d2,
-    input    wire [2:0]   pixelsel
+    input            wrtime2,
+    input            colorlatch_n,
+    input            xpos_d0,
+    input            pixellatch_wait_n,
+    input            latch_a_d2,
+    input    [2:0]   pixelsel
 );
 
 reg     [3:0]   OBJ_PALETTE;

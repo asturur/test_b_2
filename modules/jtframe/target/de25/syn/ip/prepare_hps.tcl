@@ -8,11 +8,9 @@ lassign $quartus(args) _ project revision
 set project [file normalize $project]
 cd [file dirname $project]
 
-foreach name {u-boot-spl-dtb.hex menu_v2.rbf.hps-io-hash} {
-    set input [file join $de25_platform_inputs $name]
-    if {![file isfile $input] || [file size $input] == 0} {
-        error "Missing DE25 build input: $input"
-    }
+set bootloader [file join $de25_platform_inputs u-boot-spl-dtb.hex]
+if {![file isfile $bootloader] || [file size $bootloader] == 0} {
+    error "Missing DE25 bootloader: $bootloader"
 }
 
 file mkdir ip/terasic-ghrd

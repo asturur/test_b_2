@@ -38,19 +38,18 @@ ls -l $JTUTIL/beta.bin
 if [ -e $CORES/$CORENAME/cfg/macros.def ]; then
     # Beta key is enabled for cores listed in beta.yaml
     for TARGET in $*; do
-        if jtframe cfgstr $CORENAME --target=$TARGET --output bash | grep -q '^export JTFRAME_SKIP='; then
+        config=$(jtframe cfgstr "$CORENAME" --target="$TARGET" --output bash)
+        if grep -q '^export JTFRAME_SKIP=' <<< "$config"; then
             echo "Skipping $CORENAME for $TARGET because of JTFRAME_SKIP"
             continue
         fi
         mra_args=()
-        if [ "$TARGET" = de25 ]; then
+        if grep -q '^export JTFRAME_TARGET_MRA=' <<< "$config"; then
             mra_args=(--target "$TARGET")
         fi
         if [ "$TARGET" != pocket ]; then SKIPPOCKET=--skipPocket; else unset SKIPPOCKET; fi
         jtframe mra $NODBG "${mra_args[@]}" --skipROM $SKIPPOCKET "$CORENAME"
         echo "Compiling for $TARGET"
         jtutil seed --max-trials "${JTFRAME_SEED_TRIALS:-8}" "$CORENAME" -"$TARGET" $NODBG --nolinter
-        # Seed builds use their own directories. Preserve standalone DE25 sources.
-        if [ "$TARGET" != de25 ]; then rm -rf "$CORES/$CORENAME/$TARGET"; fi
     done
 fi
