@@ -23,31 +23,33 @@ import (
 )
 
 type seed_config struct {
-	max_trials  int
+	max_trials   int
+	fixed_seed   *int
 	nosta_trials int
 	give_up      int
 	give_up_ns   float64
 	hopeless     int
-	parallel    int
-	jtcore_args []string
-	used_seeds  map[int]bool
-	seed_count  int
-	random      *rand.Rand
-	best_slack  float64
-	best_valid  bool
-	best_pass   bool
-	release     seed_release
-	nosta      bool
-	sta_slack  float64
-	sta_valid  bool
-	walltime   time.Duration
-	walljobs   int
+	parallel     int
+	jtcore_args  []string
+	used_seeds   map[int]bool
+	seed_count   int
+	random       *rand.Rand
+	best_slack   float64
+	best_valid   bool
+	best_pass    bool
+	release      seed_release
+	nosta        bool
+	sta_slack    float64
+	sta_valid    bool
+	walltime     time.Duration
+	walljobs     int
 }
 
 type seed_release struct {
-	core   string
-	target string
-	rbf    string
+	core     string
+	target   string
+	rbf      string
+	sidecars []string
 }
 
 type seed_job struct {
@@ -103,6 +105,8 @@ its console output is written to <output>/jtcore.log. Runs invoke jtcore with
 --nocopy and -u JTFRAME_NOSTA; as jobs finish, jtutil seed copies the best RBF
 seen so far into the normal release/<target>/ folder. The default output base is:
 	    $JTROOT/cores/<core-name>/seed/<target>
+
+Set JTFRAME_SEED to run a single fitter seed.
 
 JTFRAME_NOSTA builds never pass STA, so they would always use every trial. The best
 RBF of a few seeds is kept instead, as later seeds rarely improve the slack.
@@ -177,6 +181,14 @@ func new_config(flags *pflag.FlagSet, args []string) (*seed_config, error) {
 		used_seeds: make(map[int]bool),
 		random:     rand.New(rand.NewSource(time.Now().UnixNano())),
 	}
+	if raw := os.Getenv("JTFRAME_SEED"); raw != "" {
+		seed, e := strconv.Atoi(raw)
+		if e != nil || seed < 0 {
+			return nil, fmt.Errorf("JTFRAME_SEED must be a non-negative integer")
+		}
+		cfg.fixed_seed = &seed
+		cfg.max_trials = 1
+	}
 	e = validate_core_name(args)
 	if e != nil {
 		return nil, e
@@ -218,7 +230,13 @@ func (cfg *seed_config) prepare() error {
 	}
 	cfg.release = info
 	cfg.load_core_macros()
+	if inputs := macros.Get("JTFRAME_BUILD_INPUTS"); inputs != "" && os.Getenv(inputs) == "" {
+		return fmt.Errorf("set %s to the mounted %s board inputs", inputs, info.target)
+	}
 	cfg.release.rbf = strings.ToLower(macros.Get("CORENAME"))
+	if sidecars := macros.Get("JTFRAME_RBF_SIDECARS"); sidecars != "" {
+		cfg.release.sidecars = strings.Split(sidecars, ",")
+	}
 	cfg.nosta = macros.IsSet("JTFRAME_NOSTA")
 	cfg.limit_nosta_trials()
 	cfg.append_nosta_undef()
@@ -417,6 +435,11 @@ func (cfg *seed_config) copy_if_best(job seed_job, slack string) (string, error)
 		return "", fmt.Errorf("missing RBF for seed %d: %w", job.seed, e)
 	}
 	dst := cfg.release.release_rbf()
+	for _, suffix := range cfg.release.sidecars {
+		if e := copy_file(src+suffix, dst+suffix); e != nil {
+			return "", fmt.Errorf("copy RBF sidecar %s for seed %d: %w", suffix, job.seed, e)
+		}
+	}
 	e := copy_file(src, dst)
 	if e != nil {
 		return "", fmt.Errorf("copy RBF for seed %d: %w", job.seed, e)
@@ -645,7 +668,7 @@ func get_jtroot() (string, error) {
 func (info seed_release) source_rbf(output string) string {
 	base := output
 	name := info.rbf_name() + ".rbf"
-	if info.is_mister_target() || info.target == "neptuno" {
+	if info.uses_output_files() {
 		base = filepath.Join(base, "output_files")
 	}
 	if info.target == "pocket" {
@@ -680,9 +703,9 @@ func (info seed_release) rbf_name() string {
 	return "jt" + info.core
 }
 
-func (info seed_release) is_mister_target() bool {
+func (info seed_release) uses_output_files() bool {
 	switch info.target {
-	case "mister", "sockit", "de1soc", "de10std":
+	case "mister", "sockit", "de1soc", "de10std", "neptuno", "de25":
 		return true
 	}
 	return false
@@ -711,6 +734,9 @@ func copy_file(src, dst string) error {
 }
 
 func (cfg *seed_config) next_seed() int {
+	if cfg.fixed_seed != nil {
+		return *cfg.fixed_seed
+	}
 	seed := 0
 	if cfg.seed_count != 0 || !seed_zero {
 		seed = cfg.random.Intn(32768)

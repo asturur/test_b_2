@@ -81,16 +81,22 @@ func str2macro(a string) string {
 }
 
 func MakeMacros(core, target string, extra ...string) {
+	ResolveOverrides(core, target, extra, nil)
+}
+
+// ResolveOverrides applies command-line selection before deriving clock and
+// memory macros. The release flag must also be visible while reading .def.
+func ResolveOverrides(core, target string, extra, discard []string) {
 	macros = make(map[string]string)
 	bare_macros = make(map[string]bool)
-	if len(extra) > 0 {
-		AddKeyValPairs(extra...)
-	}
+	AddKeyValPairs(extra...)
 	read_target_macros(target)
 	core_def := ConfigFilePath(core, "macros.def")
 	parse_def(core_def, target)
+	AddKeyValPairs(extra...)
+	Remove(discard...)
 	make_credits_pages(core)
-	make_mr_lf_bram_macro(target)
+	make_mr_lf_bram_macro()
 	remove_lf_buffer_rotation_conflict()
 	mem_managed := is_mem_managed(core)
 	set_separator(target)
@@ -123,7 +129,8 @@ func MakeMacros(core, target string, extra ...string) {
 	add_subcarrier_clk(int64(mclk))
 	make_beta_macros(core, target)
 	remove_regression_without_hdmi(target)
-	remove_regression_with_ddr_video(target)
+	remove_regression_with_ddr_video()
+	Remove(discard...)
 }
 
 func remove_regression_without_hdmi(target string) {
@@ -135,8 +142,8 @@ func remove_regression_without_hdmi(target string) {
 // The MiSTer capture writer owns the core's video DDR client. Cores that use
 // DDR continuously for video (LF buffer in DDR or game DDR) have no room for
 // it, so they lose regression. Must run after make_mr_lf_bram_macro.
-func remove_regression_with_ddr_video(target string) {
-	if target != "mister" {
+func remove_regression_with_ddr_video() {
+	if !IsSet("JTFRAME_SHARED_VIDEO_DDR") {
 		return
 	}
 	lf_ddr := IsSet("JTFRAME_LF_BUFFER") && !IsSet("JTFRAME_MR_LF_BRAM")
@@ -151,8 +158,8 @@ func remove_lf_buffer_rotation_conflict() {
 	}
 }
 
-func make_mr_lf_bram_macro(target string) {
-	if target == "mister" && IsSet("JTFRAME_LF_BUFFER") && IsSet("JTFRAME_VERTICAL") {
+func make_mr_lf_bram_macro() {
+	if IsSet("JTFRAME_SHARED_VIDEO_DDR") && IsSet("JTFRAME_LF_BUFFER") && IsSet("JTFRAME_VERTICAL") {
 		Set("JTFRAME_MR_LF_BRAM", "")
 	}
 }
@@ -322,7 +329,7 @@ func set_separator(target string) {
 	switch target {
 	case "mist", "sidi", "neptuno":
 		separator = ""
-	case "mister", "sockit", "de1soc", "de10std", "sidi128":
+	case "mister", "de25", "sockit", "de1soc", "de10std", "sidi128":
 		separator = "-;"
 	}
 	Set("SEPARATOR", separator)
@@ -428,52 +435,63 @@ func make_clocks(target string) (mclk int) {
 	// name as a macro on its own too
 	mclk = 48000000
 	if pll, f := macros["JTFRAME_PLL"]; f {
-		var freq int
 		pll = strings.ToUpper(pll)
 		switch pll {
-		case "JTFRAME_PLL7159": freq = 7159090
+		case "JTFRAME_PLL7159":
+			switch target {
+			case "de25": mclk = 57272727
+			default: mclk = 7159090 * 8
+			}
 		case "JTFRAME_PLL6048":
 			switch target {
 			case "MISTER":
-				freq = 6047453 // ideally 6.048000
+				mclk = 6047453 * 8 // ideally 48.384 MHz
 			default:
-				freq = 6048000
+				mclk = 6048000 * 8
 			}
 		case "JTFRAME_PLL6144":
 			switch target {
+			case "de25":
+				mclk = 49152000
+				Set("DE25_GAME_REF_HZ", strconv.Itoa(mclk))
 			case "MISTER":
-				freq = 6143465 // ideally 6.144000
+				mclk = 6143465 * 8 // ideally 49.152 MHz
 			default:
-				freq = 6144230
+				mclk = 6144230 * 8
 			}
 		case "JTFRAME_PLL6293":
 			switch target {
+			case "de25":
+				mclk = 50349600
+				Set("DE25_GAME_REF_HZ", strconv.Itoa(mclk))
 			case "MISTER":
-				freq = 6293402 // ideally 6.293700
+				mclk = 6293402 * 8 // ideally 50.3496 MHz
 			default:
-				freq = 6289772
+				mclk = 6289772 * 8
 			}
 		case "JTFRAME_PLL5369":
-			freq = 5369318 // drives 42.954544 MHz, doubled to 85.909088 with SDRAM96
+			switch target {
+			case "de25": mclk = 42954545
+			default: mclk = 5369318 * 8
+			}
 		case "JTFRAME_PLL6671":
 			switch target {
+			case "de25":
+				mclk = 53368000
+				Set("DE25_GAME_REF_HZ", strconv.Itoa(mclk))
 			case "MISTER":
-				freq = 6670673 // ideally 6.671000
+				mclk = 6670673 * 8 // ideally 53.368 MHz
 			default:
-				freq = 6673954
+				mclk = 6673954 * 8
 			}
 		default:
-			{
-				Set(pll, "")
-				freq_str := regexp.MustCompile("[0-9]+$").FindString(pll)
-				if freq_str == "" {
-					log.Fatal("JTFRAME: macro JTFRAME_PLL=", pll, " is not well formed. It should contain the pixel clock in kHz")
-				}
-				freq, _ = strconv.Atoi(freq_str)
-				freq*=1000
+			freq_str := regexp.MustCompile("[0-9]+$").FindString(pll)
+			if freq_str == "" {
+				log.Fatal("JTFRAME: macro JTFRAME_PLL=", pll, " is not well formed. It should contain the pixel clock in kHz")
 			}
+			freq, _ := strconv.Atoi(freq_str)
+			mclk = freq * 8000
 		}
-		mclk = freq * 8
 		Set(pll, "") // define a macro with the PLL name
 	} else {
 		Set("JTFRAME_PLL6000", "")

@@ -216,10 +216,11 @@ func Test_check_macros_lf_bram_requires_vertical(t *testing.T) {
 
 func Test_make_mr_lf_bram_macro(t *testing.T) {
 	MakeFromMap(map[string]string{
-		"JTFRAME_LF_BUFFER": "1",
-		"JTFRAME_VERTICAL":  "1",
+		"JTFRAME_SHARED_VIDEO_DDR": "1",
+		"JTFRAME_LF_BUFFER":        "1",
+		"JTFRAME_VERTICAL":         "1",
 	})
-	make_mr_lf_bram_macro("mister")
+	make_mr_lf_bram_macro()
 	if !IsSet("JTFRAME_MR_LF_BRAM") {
 		t.Fatal("Expected MiSTer vertical lf-buffer combination to select BRAM lf-buffer")
 	}

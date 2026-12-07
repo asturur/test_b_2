@@ -54,9 +54,8 @@ func Run(set_args Args) {
 }
 
 func prepare_macros() {
-	macros.MakeMacros(args.Corename, args.Target)
 	arg_macros := strings.Split(args.AddMacro, ",")
-	macros.AddKeyValPairs(arg_macros...)
+	macros.ResolveOverrides(args.Corename, args.Target, arg_macros, args.Discard)
 }
 
 func collect_target() ([]string,error) {
