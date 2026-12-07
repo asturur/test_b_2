@@ -5,7 +5,6 @@
 // Storage and synchronous read latency are supplied by JTFRAME's generated
 // dual-port BRAM wrapper.
 
-`default_nettype none
 
 module jtnemsis_video_bram_if(
     input      [15:1] cpu_addr,
@@ -89,5 +88,3 @@ always @* begin
 end
 
 endmodule
-
-`default_nettype wire

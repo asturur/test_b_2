@@ -3,7 +3,6 @@
 // Date: 2026-11-08
 
 // GX400 palette output transfer, blanking, and JTFRAME layer visibility.
-`default_nettype none
 
 module jtnemsis_colmix(
     input         rst,
@@ -70,5 +69,3 @@ jtnemsis_colour_lut #(.SYNFILE("colmix.hex")) u_colour_lut(
 );
 
 endmodule
-
-`default_nettype wire

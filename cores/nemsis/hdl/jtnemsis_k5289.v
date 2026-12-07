@@ -76,7 +76,6 @@ GND    |_|21         22|_| GND
 
 */
 
-`default_nettype none
 
 module jtnemsis_k5289
 (
