@@ -84,14 +84,11 @@ if {[get_collection_size $de25_jt_clocks] > 0} {
 # Each HDMI route has its own launch domain and forwarded (inverted) clock.
 # SDRAM96 selects game output 3 for clk_sys and therefore for native HDMI.
 set native_index 0
-set hdmi_delay_ns 0.0
+# ADV7513 video clock tap 6 in adv7513_init.sv delays sampling by 1.2 ns.
+set hdmi_delay_ns 1.2
 foreach_in_collection assignment [get_all_global_assignments -name VERILOG_MACRO] {
     set macro [lindex $assignment 2]
     if {[string match "JTFRAME_SDRAM96=*" $macro]} { set native_index 3 }
-    if {[regexp {^DE25_HDMI_CLOCK_DELAY_TAP=([0-7])$} $macro -> tap]} {
-        # ADV7513 register 0xBA, bits 7:5. Tap 3 is zero, in 400 ps steps.
-        set hdmi_delay_ns [expr {($tap - 3) * 0.4}]
-    }
 }
 set platform_root {platform_clocks|infrastructure_pll_outclk}
 set native_master [get_clocks "core|game_clocks_outclk$native_index"]

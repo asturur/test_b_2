@@ -32,12 +32,6 @@ module adv7513_init #(
     localparam logic [7:0] ADV7513_WRITE_ADDRESS = 8'h72;
     localparam integer REGISTER_COUNT = 34;
 
-`ifdef DE25_HDMI_CLOCK_DELAY_TAP
-    localparam logic [2:0] VIDEO_CLOCK_DELAY = `DE25_HDMI_CLOCK_DELAY_TAP;
-`else
-    localparam logic [2:0] VIDEO_CLOCK_DELAY = 3'd3;
-`endif
-
     localparam logic [7:0] ADV7513_READ_ADDRESS = 8'h73;
     localparam integer STATUS_POLL_TICKS =
         (I2C_HZ * 4) / STATUS_POLL_HZ;
@@ -142,7 +136,7 @@ module adv7513_init #(
                 26: register_word = 16'ha504;
                 27: register_word = 16'hab40;
                 28: register_word = 16'haf16;
-                29: register_word = {8'hba, VIDEO_CLOCK_DELAY, 5'b0};
+                29: register_word = 16'hbac0; // Video clock tap 6 adds 1.2 ns.
                 30: register_word = 16'hd1ff;
                 31: register_word = 16'hde10;
                 32: register_word = 16'he460;
