@@ -25,7 +25,8 @@ module jtframe_dual_ram #(parameter DW=8, AW=10,
     LATCH0_IN=0,  // latch: inputs on port 0; adds one clock cycle
     LATCH0_OUT=0, // latch: outputs on port 0; adds one clock cycle
     LATCH1_IN=0,  // latch: inputs on port 1; adds one clock cycle
-    LATCH1_OUT=0  // latch: outputs on port 1; adds one clock cycle
+    LATCH1_OUT=0, // latch: outputs on port 1; adds one clock cycle
+    CLK0_HALF_RATE=0 // Agilex 5: clk0 rising edges must align with every second clk1 rising edge
 )(
     // Port 0
     input   clk0,
@@ -57,7 +58,8 @@ module jtframe_dual_ram #(parameter DW=8, AW=10,
         .LATCH0_IN  ( LATCH0_IN ),
         .LATCH0_OUT ( LATCH0_OUT),
         .LATCH1_IN  ( LATCH1_IN ),
-        .LATCH1_OUT ( LATCH1_OUT)
+        .LATCH1_OUT ( LATCH1_OUT),
+        .CLK0_HALF_RATE ( CLK0_HALF_RATE )
     ) u_ram (
         .clk0   ( clk0  ),
         .cen0   ( 1'b1  ),
@@ -90,7 +92,8 @@ module jtframe_dual_ram_cen #(parameter DW=8, AW=10,
     LATCH0_IN=0,  // latch: inputs on port 0; adds one clock cycle
     LATCH0_OUT=0, // latch: outputs on port 0; adds one clock cycle
     LATCH1_IN=0,  // latch: inputs on port 1; adds one clock cycle
-    LATCH1_OUT=0  // latch: outputs on port 1; adds one clock cycle
+    LATCH1_OUT=0, // latch: outputs on port 1; adds one clock cycle
+    CLK0_HALF_RATE=0 // Agilex 5: clk0 rising edges must align with every second clk1 rising edge
 )(
     input   clk0,
     input   cen0,
@@ -123,6 +126,12 @@ localparam POCKET=1;
 localparam POCKET=0;
 `endif
 
+`ifdef FAMILY_AGILEX5
+localparam USE_CLK0_HALF_RATE=CLK0_HALF_RATE;
+`else
+localparam USE_CLK0_HALF_RATE=0;
+`endif
+
 // generate
 //     if( !SIMULATION && POCKET && AW<13 && DW<=8 ) begin
 //             jtframe_pocket_dualram u_pocket_ram(
@@ -147,9 +156,22 @@ localparam POCKET=0;
             wire [DW-1:0] data0_m, data1_m;
             wire [AW-1:0] addr0_m, addr1_m;
             wire          cen0_m, cen1_m, we0_m, we1_m;
+            wire          ram_clk0, ram_cen0;
             (* ramstyle = "no_rw_check" *) reg [DW-1:0] mem[0:(2**AW)-1];
 
             generate
+                if( USE_CLK0_HALF_RATE!=0 ) begin : gen_clk0_half_rate
+                    // Sample clk0 between rising edges to choose the next
+                    // clk1 edge that coincides with a clk0 rising edge.
+                    reg half_rate_cen = 0;
+                    always @(negedge clk1) half_rate_cen <= ~clk0;
+                    assign ram_clk0 = clk1;
+                    assign ram_cen0 = cen0_m & half_rate_cen;
+                end else begin : gen_clk0_native
+                    assign ram_clk0 = clk0;
+                    assign ram_cen0 = cen0_m;
+                end
+
                 if( LATCH0_IN!=0 ) begin : gen_latch0_input
                     always @(posedge clk0) begin
                         data0_l <= data0;
@@ -200,7 +222,7 @@ localparam POCKET=0;
                 end
             endgenerate
 
-            always @(posedge clk0) if(cen0_m) begin
+            always @(posedge ram_clk0) if(ram_cen0) begin
                 qq0 <= mem[addr0_m];
                 if(we0_m) mem[addr0_m] <= data0_m;
             end

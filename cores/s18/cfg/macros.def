@@ -44,7 +44,7 @@ GAME_WWALLY  =0x40
 # won't fit
 JTFRAME_SKIP
 
-[mister|sidi128]
+[mister|sidi128|de25]
 CORE_OSD=OE,Video timing,60 Hz,Original 57 Hz;
 DUAL_RATE
 JTFRAME_RATE=60.10
