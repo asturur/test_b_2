@@ -1,10 +1,14 @@
 name: Cores affected by pull request
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Pull request number
+        required: true
+        type: number
 concurrency:
-  group: affected-cores-${{ github.event.pull_request.number }}
+  group: affected-cores-${{ inputs.pull_request }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -54,6 +58,8 @@ jobs:
           "$JTFRAME/bin/jtframe" --help > /dev/null
 
       - name: List changed pull-request files
+        env:
+          PR_NUMBER: ${{ inputs.pull_request }}
         id: changed-files
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
@@ -62,7 +68,7 @@ jobs:
             const files = await github.paginate(github.rest.pulls.listFiles, {
               owner: context.repo.owner,
               repo: context.repo.repo,
-              pull_number: context.payload.pull_request.number,
+              pull_number: Number(process.env.PR_NUMBER),
               per_page: 100,
             });
             return JSON.stringify(files.map(({ filename }) => filename));
@@ -80,7 +86,7 @@ jobs:
         uses: peter-evans/find-comment@3eae4d37986fb5a8592848f6a574fdf654e61f9e # v3.1.0
         with:
           token: ${{ github.token }}
-          issue-number: ${{ github.event.pull_request.number }}
+          issue-number: ${{ inputs.pull_request }}
           comment-author: github-actions[bot]
           body-includes: '<!-- jtcores-affected-cores -->'
           direction: first
@@ -91,7 +97,7 @@ jobs:
         uses: peter-evans/create-or-update-comment@71345be0265236311c031f5c7866368bd1eff043 # v4.0.0
         with:
           token: ${{ github.token }}
-          issue-number: ${{ github.event.pull_request.number }}
+          issue-number: ${{ inputs.pull_request }}
           body: ${{ steps.analyze.outputs.pull-request-comment }}
 
       - name: Update affected-cores comment

@@ -8,16 +8,6 @@ on:
         type: choice
         options: [ all, mister ]
         default: all
-  workflow_call:
-    inputs:
-      targets:
-        type: string
-        default: all
-  repository_dispatch:
-    types: rebuild
-  schedule:
-    - cron: '0 23 * * *' # 11pm local time, including daylight saving time
-      timezone: 'Europe/Madrid'
 jobs:
   # Full builds run in the public repository, never in the private mirror.
   check_schedule:
