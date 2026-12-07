@@ -2,6 +2,8 @@ name: Pocket
 
 on:
   workflow_dispatch:
+  repository_dispatch:
+    types: rebuild
 jobs:
   # Compilation jobs do not run in the private mirror.
   list_cores:

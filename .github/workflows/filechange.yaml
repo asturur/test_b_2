@@ -2,6 +2,7 @@ name: Cores affected
 
 on:
   workflow_dispatch:
+  workflow_call:
 jobs:
   # Run jobs in the private mirror only for PRs; keep public triggers unchanged.
   check_cores:
