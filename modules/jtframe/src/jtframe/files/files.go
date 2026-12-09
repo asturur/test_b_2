@@ -64,7 +64,7 @@ func (fl *file_list) run() error {
 
 func (fl *file_list) prepare_macros() error {
 	arg_macros := strings.Split(fl.args.AddMacro, ",")
-	return macros.MakeMacros(fl.args.Corename, fl.args.Target, arg_macros...)
+	return macros.MakeMacrosWithout(fl.args.Corename, fl.args.Target, fl.args.Discard, arg_macros...)
 }
 
 func (fl *file_list) collect_target() ([]string, error) {

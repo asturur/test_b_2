@@ -141,6 +141,7 @@ fi
 
 # Check Quartus path
 case $TARGET in
+    de25) ;; # Use the Quartus Pro tools on PATH when board inputs are supplied.
     mist) # MiST can only be compiled on Quartus 13, which is slower on systems with many CPU cores
         if ! (which quartus_sh|grep 13 -q); then
             PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:.
@@ -165,11 +166,16 @@ case $TARGET in
         fi;;
 esac
 export PATH=$PATH:$JTFRAME/bin
+target_scripts=$JTFRAME/target/$TARGET/scripts
 
 if [[ "$SKIP_COMPILE" = FALSE && "$SIM" = FALSE ]]; then
     cache_build_timestamp
 fi
 make_macros_env_vars
+source_only=0
+if [[ -n "${JTFRAME_BUILD_INPUTS:-}" && -z "${!JTFRAME_BUILD_INPUTS:-}" ]]; then
+    source_only=1
+fi
 # lower case version
 corename=${CORENAME,,}
 
@@ -197,7 +203,7 @@ fi
 
 ################ compilation
 if [ $SKIP_COMPILE = FALSE ]; then
-    if ! which quartus_sh>/dev/null; then
+    if [[ "$source_only" = 0 ]] && ! which quartus_sh>/dev/null; then
         echo -e "${rBG}ERROR:${NC}${wBG} cannot find quartus_sh in the path. Please add the correct path${NC}"
         echo -e "      ${wBG} to the PATH environment variable${NC}"
         exit 1
@@ -261,7 +267,11 @@ if [ $SKIP_COMPILE = FALSE ]; then
         # Create the QIP file
         if [ -e $CORES/$PRJ/cfg/mem.yaml ]; then jtframe mem $PRJ --target=$TARGET $LOCAL_GEN $NODBG || exit $?; fi
         jtframe mmr $PRJ
-        jtframe files syn $PRJ --target=$TARGET $LOCAL_GEN || exit $?
+        jtframe files syn "$PRJ" --target="$TARGET" $LOCAL_GEN $(macros2def) $(umacros2undef) || exit $?
+        if grep -q '/fx68k/hdl/fx68k.sv$' files.qip; then
+            ln -srf "$MODULES/fx68k/hdl/microrom.mem" "$MODULES/fx68k/hdl/nanorom.mem" . || exit 1
+        fi
+        if [[ "$source_only" = 1 ]]; then exit 0; fi
         # Compilation
         if ! compile_quartus; then
             grep -i error "$LOG" -A 2
@@ -273,14 +283,20 @@ if [ $SKIP_COMPILE = FALSE ]; then
         else
             RPTPATH=.
         fi
-        (grep "SDRAM_.* is stuck" $RPTPATH/$corename.map.rpt | grep "SDRAM_[^\"]*" -o > $RPTPATH/sdram_stuck.rpt) || true
+        MAP_RPT=$RPTPATH/$corename.map.rpt
+        LATCH_RPT=$RPTPATH/jt$PRJ.map.rpt
+        if [[ -f "$RPTPATH/$corename.syn.rpt" ]]; then
+            MAP_RPT=$RPTPATH/$corename.syn.rpt
+            LATCH_RPT=$MAP_RPT
+        fi
+        (grep "SDRAM_.* is stuck" "$MAP_RPT" | grep "SDRAM_[^\"]*" -o > $RPTPATH/sdram_stuck.rpt) || true
         gawk -f $JTFRAME/bin/jtioreg.awk $RPTPATH/$corename.fit.rpt > $RPTPATH/sdram_io.rpt
         cat $RPTPATH/sdram_stuck.rpt $RPTPATH/sdram_io.rpt | sort | uniq --unique > sdram_badio.rpt
         if [ -s sdram_badio.rpt ]; then
             echo -e "${yBG}WARNING:${NC}${wBG} some SDRAM signals are not IO registers${NC}"
             cat sdram_badio.rpt
         fi
-        if grep "inferring latch" $RPTPATH/jt$PRJ.map.rpt; then
+        if grep "inferring latch" "$LATCH_RPT"; then
             echo "Warning: latch inferred"
         fi
         # Report FPGA usage
@@ -335,6 +351,12 @@ if [ $SKIP_COMPILE = FALSE ]; then
             fi
         fi
         report_sdc_problems "$RPTPATH"
+        if [[ -x "$target_scripts/make-rbf.sh" ]]; then
+            "$target_scripts/make-rbf.sh" "$OUTPUTDIR/$corename.sof" "$OUTPUTDIR/$corename.rbf" || {
+                echo "ERROR: $TARGET RBF conversion failed"
+                exit 1
+            }
+        fi
         if [ "$FAIL" = 0 ]; then
             echo PASS
         else
@@ -368,8 +390,7 @@ if [ $SEED != 1 ]; then
     SEED_SUFFIX=_$SEED
 fi
 
-# Do not use [[ ]] in this if statement !!
-if is_mister_family || test $TARGET = neptuno; then
+if rbf_in_output_files; then
     echo $TARGET
     RBF=$BUILDDIR/$OUTPUTDIR/$corename.rbf
 else
@@ -405,6 +426,10 @@ if [[ "$FAIL" = 0  && "$NOCOPY" = 0 ]]; then
     BINRBF=$BINFOLDER/$corename.$EXT
     mkdir -p $(dirname $BINRBF)
     cp -v $RBF $BINRBF || exit 1
+    IFS=, read -r -a sidecars <<< "${JTFRAME_RBF_SIDECARS:-}"
+    for suffix in "${sidecars[@]}"; do
+        cp -v "$RBF$suffix" "$BINRBF$suffix" || exit 1
+    done
     if [ ! -z "$JTBIN2SD" ]; then jtbin2sd $JTBIN2SD; fi
 elif [ ! -z "$VERBOSE" ]; then
     echo "Skipping copy to release"

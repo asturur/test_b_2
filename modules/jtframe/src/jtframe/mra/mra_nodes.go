@@ -120,7 +120,7 @@ func make_mra(machine *MachineXML, cfg Mame2MRA, args *Args) (*XMLNode, string, 
 		return nil, "", 0, e
 	}
 	// Beta
-	if betas.IsBetaFor(corename, "mister") {
+	if betas.IsBetaFor(corename, args.mra_config_target()) {
 		if e = add_beta_keyload(root); e != nil {
 			return nil, "", 0, e
 		}

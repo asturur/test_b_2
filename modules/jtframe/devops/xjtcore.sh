@@ -16,7 +16,7 @@ CORENAME=$1
 shift
 # next argument can enable debug mode; release mode (--nodbg) is the default
 NODBG=--nodbg
-if [ $1 = --debug ]; then
+if [ "${1:-}" = --debug ]; then
     NODBG=
     shift
 fi
@@ -26,24 +26,30 @@ if [ -z "$BETAKEY" ]; then
     echo "WARNING: remote compilation with no beta key. Assigning random one"
 fi
 
-export JTUTIL=/jtutil
-mkdir $JTUTIL
-printf "%08x" 0x$BETAKEY | xxd -r -p > $JTUTIL/beta.bin
+# Each invocation must use the same beta key for source generation and MRA
+# packaging, even when another core builds in this container concurrently.
+JTUTIL=$(mktemp -d)
+export JTUTIL
+trap 'rm -rf -- "$JTUTIL"' EXIT
+printf "%08x" 0x$BETAKEY | xxd -r -p > "$JTUTIL/beta.bin"
 ls -l $JTUTIL/beta.bin
 
 
 if [ -e $CORES/$CORENAME/cfg/macros.def ]; then
     # Beta key is enabled for cores listed in beta.yaml
     for TARGET in $*; do
-        if jtframe cfgstr $CORENAME --target=$TARGET --output bash | grep -q '^export JTFRAME_SKIP='; then
+        config=$(jtframe cfgstr "$CORENAME" --target="$TARGET" --output bash)
+        if grep -q '^export JTFRAME_SKIP=' <<< "$config"; then
             echo "Skipping $CORENAME for $TARGET because of JTFRAME_SKIP"
             continue
         fi
-        if [ $TARGET != pocket ]; then SKIPPOCKET=--skipPocket; else unset SKIPPOCKET; fi
-        jtframe mra $NODBG --skipROM $SKIPPOCKET $CORENAME
+        mra_args=()
+        if grep -q '^export JTFRAME_TARGET_MRA=' <<< "$config"; then
+            mra_args=(--target "$TARGET")
+        fi
+        if [ "$TARGET" != pocket ]; then SKIPPOCKET=--skipPocket; else unset SKIPPOCKET; fi
+        jtframe mra $NODBG "${mra_args[@]}" --skipROM $SKIPPOCKET "$CORENAME"
         echo "Compiling for $TARGET"
-        jtutil seed --max-trials 8 $CORENAME -$TARGET $NODBG --nolinter
-        # recover hard disk space
-        rm -rf $CORES/$CORENAME/$TARGET
+        jtutil seed --max-trials "${JTFRAME_SEED_TRIALS:-8}" "$CORENAME" -"$TARGET" $NODBG --nolinter
     done
 fi

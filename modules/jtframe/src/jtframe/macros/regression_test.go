@@ -85,11 +85,11 @@ func Test_mister_regression_removed_with_ddr_video(t *testing.T) {
 	}
 }
 
-func Test_ddr_video_policy_only_on_mister(t *testing.T) {
+func Test_ddr_video_policy_requires_shared_video_ddr(t *testing.T) {
 	MakeFromMap(map[string]string{JTFRAME_REGRESSION: "", "JTFRAME_LF_BUFFER": ""})
-	remove_regression_with_ddr_video("sidi128")
+	remove_regression_with_ddr_video()
 	if !IsSet(JTFRAME_REGRESSION) {
-		t.Fatal("non-MiSTer targets must keep their regression macro")
+		t.Fatal("targets without shared video DDR must keep their regression macro")
 	}
 }
 

@@ -85,12 +85,13 @@ func MakeMacros(core, target string, extra ...string) error {
 	return MakeMacrosWithout(core, target, nil, extra...)
 }
 
-// MakeMacrosWithout removes the discarded macros before validating them
+// MakeMacrosWithout applies exclusions before deriving and validating framework macros.
 func MakeMacrosWithout(core, target string, discard []string, extra ...string) error {
 	e := read_macros(core, target, extra...)
 	if e != nil {
 		return e
 	}
+	Remove(discard...)
 	e = derive_macros(core, target)
 	if e != nil {
 		return e
@@ -122,7 +123,7 @@ func read_macros(core, target string, extra ...string) error {
 // decision of make_mr_lf_bram_macro
 func derive_macros(core, target string) error {
 	make_credits_pages(core)
-	make_mr_lf_bram_macro(target)
+	make_mr_lf_bram_macro()
 	remove_lf_buffer_rotation_conflict()
 	mem_managed := is_mem_managed(core)
 	set_separator(target)
@@ -171,7 +172,7 @@ func derive_macros(core, target string) error {
 		return e
 	}
 	remove_regression_without_hdmi(target)
-	remove_regression_with_ddr_video(target)
+	remove_regression_with_ddr_video()
 	return nil
 }
 
@@ -184,8 +185,8 @@ func remove_regression_without_hdmi(target string) {
 // The MiSTer capture writer owns the core's video DDR client. Cores that use
 // DDR continuously for video (LF buffer in DDR or game DDR) have no room for
 // it, so they lose regression. Must run after make_mr_lf_bram_macro.
-func remove_regression_with_ddr_video(target string) {
-	if target != "mister" {
+func remove_regression_with_ddr_video() {
+	if !IsSet("JTFRAME_SHARED_VIDEO_DDR") {
 		return
 	}
 	lf_ddr := IsSet("JTFRAME_LF_BUFFER") && !IsSet("JTFRAME_MR_LF_BRAM")
@@ -200,8 +201,8 @@ func remove_lf_buffer_rotation_conflict() {
 	}
 }
 
-func make_mr_lf_bram_macro(target string) {
-	if target == "mister" && IsSet("JTFRAME_LF_BUFFER") && IsSet("JTFRAME_VERTICAL") {
+func make_mr_lf_bram_macro() {
+	if IsSet("JTFRAME_SHARED_VIDEO_DDR") && IsSet("JTFRAME_LF_BUFFER") && IsSet("JTFRAME_VERTICAL") {
 		Set("JTFRAME_MR_LF_BRAM", "")
 	}
 }
@@ -364,7 +365,7 @@ func set_separator(target string) {
 	switch target {
 	case "mist", "sidi", "neptuno":
 		separator = ""
-	case "mister", "sidi128":
+	case "mister", "de25", "sidi128":
 		separator = "-;"
 	}
 	Set("SEPARATOR", separator)
@@ -519,6 +520,23 @@ func make_clocks(target string) (mclk int, e error) {
 			}
 		}
 		mclk = freq * 8
+		if target == "de25" {
+			switch pll {
+			case "JTFRAME_PLL7159":
+				mclk = 57272727
+			case "JTFRAME_PLL5369":
+				mclk = 42954545
+			case "JTFRAME_PLL6144":
+				mclk = 49152000
+				Set("DE25_GAME_REF_HZ", strconv.Itoa(mclk))
+			case "JTFRAME_PLL6293":
+				mclk = 50349600
+				Set("DE25_GAME_REF_HZ", strconv.Itoa(mclk))
+			case "JTFRAME_PLL6671":
+				mclk = 53368000
+				Set("DE25_GAME_REF_HZ", strconv.Itoa(mclk))
+			}
+		}
 		Set(pll, "") // define a macro with the PLL name
 	} else {
 		Set("JTFRAME_PLL6000", "")

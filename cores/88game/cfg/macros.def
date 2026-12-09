@@ -22,6 +22,6 @@ JTFRAME_PROM_START=0x340000
 # Battery-backed work RAM at $3000-$37ff.
 JTFRAME_IOCTL_RD=2048
 
-[mister]
+[mister|de25]
 JTFRAME_ARX=5
 JTFRAME_ARY=4

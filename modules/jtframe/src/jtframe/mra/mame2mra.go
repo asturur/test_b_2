@@ -95,7 +95,7 @@ func (args *Args) Convert() error {
 	return all_errors
 }
 
-// make_macros leaves the MiSTer macros active and keeps the Pocket ones,
+// make_macros leaves the MRA target macros active and keeps the Pocket ones,
 // unless the core skips the Pocket. MRA files go with release cores: debug
 // lines in macros.def do not apply
 func (args *Args) make_macros() error {
@@ -107,9 +107,16 @@ func (args *Args) make_macros() error {
 		args.SkipPocket = macros.IsSet("JTFRAME_SKIP")
 		args.pocket_macros = macros.Backup()
 	}
-	e := macros.MakeMacros(args.Core, mra_target, macros.JTFRAME_RELEASE)
+	e := macros.MakeMacros(args.Core, args.mra_config_target(), macros.JTFRAME_RELEASE)
 	args.mra_macros = macros.Backup()
 	return e
+}
+
+func (args *Args) mra_config_target() string {
+	if args.Target == "" || args.Target == pocket_target {
+		return mra_target
+	}
+	return args.Target
 }
 
 // with_pocket_macros runs f with the Pocket macros active

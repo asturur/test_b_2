@@ -57,7 +57,7 @@ JTFRAME_OSD_NOLOGO
 # Make it the same as KEY_START
 JTFRAME_PROM_START=0x298000
 
-[pocket|mister|sockit|de1soc|de10std|neptuno|sidi128]
+[pocket|mister|sockit|de1soc|de10std|neptuno|sidi128|de25]
 -JTFRAME_SKIP
 # Take clock down to 50MHz and use the
 # line-based frame buffer for objects
@@ -65,7 +65,7 @@ JTFRAME_LF_BUFFER
 -JTFRAME_OSD_NOLOGO
 -NODEC
 
-[mister|sockit|de1soc|de10std|sidi128]
+[mister|sockit|de1soc|de10std|sidi128|de25]
 # Controller options have only been tested on MiSTer
 CORE_OSD=OKM,Control Type,A.Stick,A.Triggers,A.Wheel;
 #JTFRAME_CHEAT

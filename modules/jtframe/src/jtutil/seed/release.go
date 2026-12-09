@@ -45,6 +45,11 @@ func (cfg *seed_config) copy_if_best(job seed_job, slack string) (string, error)
 		return "", fmt.Errorf("missing RBF for seed %d: %w", job.seed, e)
 	}
 	dst := cfg.release.release_rbf()
+	for _, suffix := range cfg.release.sidecars {
+		if e := copy_file(src+suffix, dst+suffix); e != nil {
+			return "", fmt.Errorf("copy RBF sidecar %s for seed %d: %w", suffix, job.seed, e)
+		}
+	}
 	e := copy_file(src, dst)
 	if e != nil {
 		return "", fmt.Errorf("copy RBF for seed %d: %w", job.seed, e)
@@ -216,7 +221,7 @@ func (info seed_release) target_from_arg(arg string) (string, bool) {
 func (info seed_release) source_rbf(output string) string {
 	base := output
 	name := info.rbf_name() + ".rbf"
-	if info.is_mister_target() || info.target == "neptuno" {
+	if info.uses_output_files() {
 		base = filepath.Join(base, "output_files")
 	}
 	if info.target == "pocket" {
@@ -251,9 +256,9 @@ func (info seed_release) rbf_name() string {
 	return "jt" + info.core
 }
 
-func (info seed_release) is_mister_target() bool {
+func (info seed_release) uses_output_files() bool {
 	switch info.target {
-	case "mister":
+	case "mister", "neptuno", "de25":
 		return true
 	}
 	return false

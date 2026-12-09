@@ -1,0 +1,59 @@
+# DE25 top level
+
+set_global_assignment -name FAMILY "Agilex 5"
+set_global_assignment -name DEVICE A5EB013BB23BE4SCS
+set_global_assignment -name TOP_LEVEL_ENTITY de25_mister_top
+set_global_assignment -name MIN_CORE_JUNCTION_TEMP 0
+set_global_assignment -name MAX_CORE_JUNCTION_TEMP 100
+set_global_assignment -name RESERVE_ALL_UNUSED_PINS "AS INPUT TRI-STATED"
+set_global_assignment -name VERILOG_CU_MODE SFCU
+set_global_assignment -name USE_CONF_DONE SDM_IO16
+set_global_assignment -name USE_HPS_COLD_RESET SDM_IO11
+set_global_assignment -name HPS_INITIALIZATION "HPS First"
+set_global_assignment -name STRATIXV_CONFIGURATION_SCHEME "ACTIVE SERIAL X4"
+set_global_assignment -name ACTIVE_SERIAL_CLOCK AS_FREQ_125MHZ
+set_global_assignment -name DEVICE_INITIALIZATION_CLOCK OSC_CLK_1_125MHZ
+set_global_assignment -name PWRMGT_VOLTAGE_OUTPUT_FORMAT "LINEAR FORMAT"
+set_global_assignment -name PWRMGT_LINEAR_FORMAT_N "-12"
+set_global_assignment -name POWER_APPLY_THERMAL_MARGIN ADDITIONAL
+set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files
+set_global_assignment -name NUM_PARALLEL_PROCESSORS 1
+set_global_assignment -name AUTO_PARALLEL_SYNTHESIS OFF
+set_global_assignment -name VHDL_INPUT_VERSION VHDL_2008
+set_global_assignment -name SEARCH_PATH "{{ env "JTFRAME" }}/hdl/inc"
+
+##################################################################
+## Files
+########################
+source "{{ env "JTFRAME" }}/target/de25/syn/ip/hps_inputs.tcl"
+source "{{ env "JTFRAME" }}/target/de25/hdl/sys/sys.tcl"
+
+set_global_assignment -name PRE_FLOW_SCRIPT_FILE "quartus_sh:{{ env "JTFRAME" }}/target/de25/syn/ip/prepare_hps.tcl"
+set_global_assignment -name SDC_FILE "{{ env "JTFRAME" }}/target/de25/hdl/sys/sys_top.sdc"
+set_global_assignment -name SDC_FILE "{{ env "JTFRAME" }}/target/de25/syn/sdram_clk.sdc"
+set_global_assignment -name QIP_FILE files.qip
+source "{{ env "JTFRAME" }}/target/de25/syn/de25_mister_hps_partition.tcl"
+
+{{- $family := lower (default "jtframe_pll6000" .Macros.JTFRAME_PLL) }}
+{{- if not (regexMatch "^jtframe_pll[0-9]{4}$" $family) }}{{ fail (printf "Invalid DE25 JTFRAME_PLL %s" $family) }}{{ end }}
+{{- if .Macros.JTFRAME_PLL_TUNE }}{{ fail "DE25 has no runtime game PLL reconfiguration" }}{{ end }}
+{{- if ne (default "0" .Macros.JTFRAME_MR_FASTIO) "0" }}{{ fail "DE25 ROM and NVRAM transfers require the 8-bit JTFRAME interface (JTFRAME_MR_FASTIO=0)" }}{{ end }}
+{{- $profile := trimPrefix "jtframe_" $family }}
+{{- $base := int64 .Macros.JTFRAME_MCLK }}
+{{- if .Macros.JTFRAME_SDRAM96 }}{{ $base = div $base 2 }}{{ end }}
+{{- $external := has $profile (list "pll6144" "pll6293" "pll6671") }}
+{{- if or (and $external (ne (int64 .Macros.DE25_GAME_REF_HZ) $base)) (and (not $external) (index .Macros "DE25_GAME_REF_HZ")) }}{{ fail (printf "Incompatible DE25_GAME_REF_HZ for checked-in profile %s" $profile) }}{{ end }}
+{{- $hdl := printf "%s/target/de25/hdl" (env "JTFRAME") }}
+{{- $game := printf "%s/%s/pll.qip" $hdl $profile }}
+{{- $platform := printf "%s/pll_platform/pll.qip" $hdl }}
+{{- if not (isFile $game) }}{{ fail (printf "Missing prebuilt DE25 PLL profile %s" $game) }}{{ end }}
+{{- if not (isFile $platform) }}{{ fail "Missing prebuilt DE25 infrastructure/audio/HDMI PLL" }}{{ end }}
+set_global_assignment -name QIP_FILE "{{ $platform }}"
+set_global_assignment -name QIP_FILE "{{ $game }}"
+
+source "{{ env "JTFRAME" }}/target/de25/syn/ip/hps.tcl"
+
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to SI5332_SDA -entity de25_mister_top
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to SI5332_SCL -entity de25_mister_top
+set_location_assignment PIN_BV14 -to SI5332_SDA
+set_location_assignment PIN_CG26 -to SI5332_SCL

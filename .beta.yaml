@@ -1,9 +1,9 @@
 # Remember to update JTFRAME_SKIP when adding
 # or removing betas
-cps3:     [ mister, pocket ]
-harier:   [ mister, pocket ]
-taitox:   [ mister, pocket ]
-meikyu:   [ mister, pocket ]
-nemsis:   [ mister, pocket ]
-pole:     [ mister, pocket ]
-bombjack: [ mister, pocket ]
+cps3:     [ mister, pocket, de25 ]
+harier:   [ mister, pocket, de25 ]
+taitox:   [ mister, pocket, de25 ]
+meikyu:   [ mister, pocket, de25 ]
+nemsis:   [ mister, pocket, de25 ]
+pole:     [ mister, pocket, de25 ]
+bombjack: [ mister, pocket, de25 ]
