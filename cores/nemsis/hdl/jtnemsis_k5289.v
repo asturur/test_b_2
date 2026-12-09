@@ -76,7 +76,6 @@ GND    |_|21         22|_| GND
 
 */
 
-
 module jtnemsis_k5289
 (
 	input               rst_n,    // RESET signal

@@ -28,7 +28,6 @@
 //  Based on jt74194 from jt74.v.
 //================================================================================
 
-
 module jtnemsis_lmn74194_nbit #(parameter N=4)
 (
     input              clk,

@@ -34,6 +34,10 @@ Function references:
 .TP
 .BI "\-d, \-\-def " list
 Define extra macros, separated by commas.
+They win over the core and target
+\fB.def\fR
+files, as in
+\fBjtframe cfgstr\fR.
 .TP
 .B \-h, \-\-help
 Show the short command help.
@@ -51,6 +55,9 @@ or
 \fBpocket\fR.
 The default is
 \fBmist\fR.
+.TP
+.BI "\-u, \-\-undef " list
+Undefine macros separated by commas before expanding the template.
 .TP
 .B \-v, \-\-verbose
 Enable verbose output.

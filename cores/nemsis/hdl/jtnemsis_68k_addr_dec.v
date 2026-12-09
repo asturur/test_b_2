@@ -25,7 +25,6 @@ You can read the whole license file at http://www.gnu.org/licenses/
 //  68000 CPU Address Decoder
 //================================================================================
 
-
 module jtnemsis_68k_addr_dec(
     input        as_n,
     input        lds_n,

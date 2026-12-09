@@ -36,7 +36,6 @@ You can read the whole license file at http://www.gnu.org/licenses/
 //      CW      => Colour width
 //      SYNFILE => hexadecimal file to load for synthesis
 
-
 module jtnemsis_colour_lut #( parameter PW=5, CW=8, SYNFILE="" )(
     input      clk,
     input      [PW-1:0] in_red,
