@@ -33,10 +33,6 @@ JTFRAME_SDRAM96
 JTFRAME_HSIZE_DIV=12
 
 
-[de25]
-# Use the prebuilt DE25 112 MHz SDRAM PLL. mem.yaml sets the pixel rate.
-JTFRAME_PLL=jtframe_pll7000
-
 [mist|sidi|pocket|sidi128]
 # Not enough BRAM
 # sidi128: unstable due to timing errors inside SH-2 CPU see cps3/issues/67

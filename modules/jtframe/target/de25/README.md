@@ -44,11 +44,13 @@ generation.
 
 | Family | Game clock (MHz) | Reference | Normal SDRAM shift (ps) |
 |---|---:|---|---:|
+| pll5000 | 40 | Fixed 50 MHz | 5500 |
 | pll5369 | 42.954545 | Fixed 50 MHz | 5489 |
 | pll6000 (default) | 48 | Fixed 50 MHz | 5512 |
 | pll6125 | 49 | Fixed 50 MHz | 5510 |
 | pll6144 | 49.152 | Si5332 | 5496 |
 | pll6293 | 50.349600 | Si5332 | 5497 |
+| pll6443 | 51.543210 | Fixed 50 MHz | 5479 |
 | pll6671 | 53.368 | Si5332 | 5499 |
 | pll7000 | 56 | Fixed 50 MHz | 5506 |
 | pll7159 | 57.272727 | Fixed 50 MHz | 5506 |

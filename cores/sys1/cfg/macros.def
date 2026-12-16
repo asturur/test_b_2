@@ -29,10 +29,6 @@ MCU_START=0x2400
 JTFRAME_LIGHTGUN
 debug JTFRAME_IOCTL_RD=24576
 
-[de25]
-# DE25 has no 40 MHz game PLL profile for this core.
-JTFRAME_SKIP
-
 [sidi]
 # Longer lines halve the tags of the CPU ROM caches. It does not fit otherwise
 JTFRAME_BA0_LEN=64
