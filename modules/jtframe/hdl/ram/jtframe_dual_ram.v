@@ -157,7 +157,7 @@ localparam USE_CLK0_HALF_RATE=0;
             wire [AW-1:0] addr0_m, addr1_m;
             wire          cen0_m, cen1_m, we0_m, we1_m;
             wire          ram_clk0, ram_cen0;
-            (* ramstyle = "no_rw_check" *) reg [DW-1:0] mem[0:(2**AW)-1];
+            reg [DW-1:0] mem[0:(2**AW)-1];
 
             generate
                 if( USE_CLK0_HALF_RATE!=0 ) begin : gen_clk0_half_rate
@@ -222,14 +222,26 @@ localparam USE_CLK0_HALF_RATE=0;
                 end
             endgenerate
 
-            always @(posedge ram_clk0) if(ram_cen0) begin
-                qq0 <= mem[addr0_m];
-                if(we0_m) mem[addr0_m] <= data0_m;
+            reg  [AW-1:0] ahold0;
+            wire [AW-1:0] ard0 = ram_cen0 ? addr0_m : ahold0;
+
+            always @(posedge ram_clk0) begin
+                if(ram_cen0) ahold0 <= addr0_m;
+                if(ram_cen0 && we0_m) begin
+                    mem[ard0] <= data0_m;
+                    qq0 <= data0_m;
+                end else qq0 <= mem[ard0];
             end
 
-            always @(posedge clk1) if(cen1_m) begin
-                qq1 <= mem[addr1_m];
-                if(we1_m) mem[addr1_m] <= data1_m;
+            reg  [AW-1:0] ahold1;
+            wire [AW-1:0] ard1 = cen1_m ? addr1_m : ahold1;
+
+            always @(posedge clk1) begin
+                if(cen1_m) ahold1 <= addr1_m;
+                if(cen1_m && we1_m) begin
+                    mem[ard1] <= data1_m;
+                    qq1 <= data1_m;
+                end else qq1 <= mem[ard1];
             end
 
             /* verilator lint_off WIDTH */
