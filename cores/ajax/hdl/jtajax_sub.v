@@ -82,7 +82,7 @@ always @(posedge clk) begin
     end
 end
 
-jtframe_dual_ram #(.AW(13)) u_com(
+jtframe_dual_ram #(.AW(13), .CLK0_HALF_RATE(1)) u_com(
     // Sub
     .clk0       ( clk       ),
     .data0      ( cpu_dout  ),

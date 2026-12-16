@@ -32,7 +32,7 @@ JTFRAME_STATUS
 # Clocks
 JTFRAME_PXLCLK=6
 
-[mister]
+[mister|de25]
 JTFRAME_ARX=5
 JTFRAME_ARY=4
 CORE_OSD=OD,Button aid,Off,On

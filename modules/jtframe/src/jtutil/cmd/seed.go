@@ -20,7 +20,8 @@ var seedCmd = &cobra.Command{
 	Long: man_blurb("jtutil-seed", `Runs jtcore repeatedly with different --seed values until a build passes STA
 or --max-trials is reached. The flags of jtutil seed go before <core>; the
 arguments after <core> are passed to jtcore. Use --stop=false to run every
-trial and --zero=false to start with a random seed.`),
+trial and --zero=false to start with a random seed. Set JTFRAME_SEED to run
+a single fitter seed.`),
 	RunE: run_seed,
 	Args: cobra.ArbitraryArgs,
 }

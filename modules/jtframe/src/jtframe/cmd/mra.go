@@ -31,6 +31,7 @@ func init() {
 	flag := mraCmd.Flags()
 
 	mame_roms := common.MameROMs()
+	flag.StringVarP(&mra_args.Target, "target", "t", "", "Target for MRA configuration macros (default: mister)")
 	flag.StringVar(&mra_args.Year, "year", "", "Year string for MRA file comment")
 	flag.BoolVarP(&cmd_args.reduce, "reduce", "r", false, "Reduce the size of the XML file by creating a new one with only the entries required by the cores.")
 	flag.BoolVar(&cmd_args.clear_folders, "rm", false, "Deletes the release and rom folders in $JTROOT before proceeding")

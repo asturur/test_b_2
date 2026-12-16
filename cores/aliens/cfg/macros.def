@@ -30,6 +30,6 @@ JTFRAME_INPUT_RECORD
 # DIP base is less than 13
 JTFRAME_OSD_NOCREDITS
 
-[mister]
+[mister|de25]
 JTFRAME_ARX=5
 JTFRAME_ARY=4

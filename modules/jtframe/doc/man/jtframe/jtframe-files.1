@@ -84,6 +84,9 @@ Show the short command help.
 Refer to
 \fBmem.yaml\fR-derived files in the local folder instead of the target folder.
 .TP
+.BI "\-\-def " list
+Alias for \fB\-\-macro\fR.
+.TP
 .BI "\-m, \-\-macro " list
 Add extra Verilog macros separated by commas.
 They win over the core and target
@@ -100,6 +103,9 @@ Select the target platform, such as
 \fBmister\fR,
 or
 \fBpocket\fR.
+.TP
+.BI "\-\-undef " list
+Undefine macros separated by commas.
 .TP
 .B \-v, \-\-verbose
 Enable verbose output.

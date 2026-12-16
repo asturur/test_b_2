@@ -33,6 +33,9 @@ JTFRAME_CRT480I
 # 400 active lines at 23.7 kHz shrunk to 200 output lines: 400 - 200 x 23.74/15.65 + 3 = 100 > the default 96
 JTFRAME_CRT480I_RING=128
 
+[de25]
+-JTFRAME_180SHIFT
+
 [mist|sidi|sidi128|pocket|neptuno]
 # The 1 MB VRAM lives in the DE10-Nano DDR3 (JTFRAME_MR_GAME_DDR): MiSTer only
 JTFRAME_SKIP

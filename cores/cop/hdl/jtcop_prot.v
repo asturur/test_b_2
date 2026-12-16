@@ -195,19 +195,19 @@ jtframe_ram #(.AW(13)) u_ram(
     .q      ( ram_dout  )
 );
 
-jtframe_dual_ram #(.AW(11)) u_shared(
-    .clk0   ( clk_cpu   ),
-    .clk1   ( clk       ),
-    // Main CPU
-    .data0  ( main_dout ),
-    .addr0  ( main_addr ),
-    .we0    ( main_we   ),
-    .q0     ( main_din  ),
+jtframe_dual_ram #(.AW(11), .CLK0_HALF_RATE(1)) u_shared(
     // HuC6280
-    .data1  ( dout      ),
-    .addr1  ( A[10:0]   ),
-    .we1    ( shd_we    ),
-    .q1     ( shd_dout  )
+    .clk0   ( clk       ),
+    .data0  ( dout      ),
+    .addr0  ( A[10:0]   ),
+    .we0    ( shd_we    ),
+    .q0     ( shd_dout  ),
+    // Main CPU
+    .clk1   ( clk_cpu   ),
+    .data1  ( main_dout ),
+    .addr1  ( main_addr ),
+    .we1    ( main_we   ),
+    .q1     ( main_din  )
 );
 
 HUC6280 u_huc(
