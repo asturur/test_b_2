@@ -89,7 +89,10 @@ remove_instance ocm
 # the 100 MHz HPS fabric and adapts transactions to the 256-bit FPGA-to-LPDDR4
 # bridge. The board shell translates MiSTer's complete 512 MiB logical window
 # into LPDDR physical addresses 0xa0000000 through 0xbfffffff.
-add_instance mister_ddram_cdc altera_avalon_mm_clock_crossing_bridge 19.4.0
+if {![info exists ddram_bridge_version]} {
+    set ddram_bridge_version 19.4.0
+}
+add_instance mister_ddram_cdc altera_avalon_mm_clock_crossing_bridge $ddram_bridge_version
 set_instance_parameter_value mister_ddram_cdc DATA_WIDTH 64
 set_instance_parameter_value mister_ddram_cdc SYMBOL_WIDTH 8
 set_instance_parameter_value mister_ddram_cdc ADDRESS_UNITS SYMBOLS

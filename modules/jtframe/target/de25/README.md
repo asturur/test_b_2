@@ -128,6 +128,16 @@ and its sidecars land in
 `release/de25/`, with MRAs under `release/mra/`,
 ready for the same release artifact upload used by MiSTer.
 
+In **Compile selected cores**, select the **Quartus version for DE25 builds**.
+The default 25.3.1 uses `andreabogazzi/jtcore25:latest` and the FDCD QDB.
+Quartus 26.3 uses `andreabogazzi/jtcore263:latest` and the AE17 QDB.
+Both choices use the `ALTERA_LICENSE` Actions secret.
+
+The runner reads the selected QDB from this directory and its matching Menu V2
+HPS I/O hash from `scripts/`. It verifies the QDB's SHA-256 before building and
+checks the finished RBF against the expected HPS I/O hash before publishing the
+workflow artifact.
+
 ## Digital platform verification
 
 Run `ver/test-platform.sh` with Icarus Verilog, NVC (VHDL 2008) and Python 3.

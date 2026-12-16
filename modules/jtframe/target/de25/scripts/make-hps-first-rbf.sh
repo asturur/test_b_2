@@ -34,9 +34,16 @@ quartus_pfg -c "$input_sof" "$phase_prefix.rbf" \
     -o "hps_path=$hps_bootloader" -o hps=1
 test -s "$phase1_rbf"
 test -s "$phase2_rbf"
-install -m 0644 "$phase2_rbf" "$runtime_rbf"
 
-hps_io_hash=$($script_dir/extract-hps-io-hash.sh "$runtime_rbf")
+hps_io_hash=$("$script_dir/extract-hps-io-hash.sh" "$phase2_rbf")
+if [[ -n ${DE25_EXPECTED_HPS_IO_HASH_FILE:-} ]]; then
+    expected_hash=$(tr -d '[:space:]' <"$DE25_EXPECTED_HPS_IO_HASH_FILE" | tr '[:lower:]' '[:upper:]')
+    if [[ "$hps_io_hash" != "$expected_hash" ]]; then
+        printf 'DE25 HPS I/O hash mismatch.\n  Expected:  %s\n  Generated: %s\n' "$expected_hash" "$hps_io_hash" >&2
+        exit 1
+    fi
+fi
+install -m 0644 "$phase2_rbf" "$runtime_rbf"
 printf '%s\n' "$hps_io_hash" >"$compatibility_file"
 if command -v sha256sum >/dev/null 2>&1; then
     sha256sum "$runtime_rbf" | awk '{print $1}' >"$digest_file"

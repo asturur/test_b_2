@@ -15,6 +15,13 @@ on:
         description: Run one fitter seed. Leave blank for the default seed search.
         required: false
         type: string
+      de25_quartus:
+        description: Quartus version for DE25 builds
+        type: choice
+        default: '25.3.1'
+        options:
+          - '25.3.1'
+          - '26.3'
 
 jobs:
   # Compilation jobs do not run in the private mirror.
@@ -105,10 +112,10 @@ jobs:
         id: de25_inputs
         if: matrix.target == 'de25'
         env:
-          GH_TOKEN: ${{ github.token }}
+          DE25_QUARTUS: ${{ inputs.de25_quartus || '25.3.1' }}
         run: |
           platform_dir=$(mktemp -d "$RUNNER_TEMP/de25-platform.XXXXXX")
-          bash modules/jtframe/target/de25/scripts/fetch-build-inputs.sh "$platform_dir"
+          bash modules/jtframe/target/de25/scripts/fetch-build-inputs.sh "$platform_dir" "$DE25_QUARTUS"
           printf 'path=%s\n' "$platform_dir" >> "$GITHUB_OUTPUT"
 
       - name: Prepare Altera license
@@ -129,13 +136,19 @@ jobs:
         env:
           ALTERA_LICENSE_FILE: ${{ steps.altera_license.outputs.path }}
           DE25_INPUT_DIR: ${{ steps.de25_inputs.outputs.path }}
+          DE25_QUARTUS: ${{ inputs.de25_quartus || '25.3.1' }}
+          BETAKEY: ${{ secrets.BETAKEY }}
           JTFRAME_SEED: ${{ inputs.seed }}
         run: |
           docker_image=jotego/jtcore20
           if [[ "${{ matrix.target }}" == "mist" ]]; then
             docker_image=jotego/jtcore13
           elif [[ "${{ matrix.target }}" == "de25" ]]; then
-            docker_image=andreabogazzi/jtcore25
+            case "$DE25_QUARTUS" in
+              25.3.1) docker_image=andreabogazzi/jtcore25:latest ;;
+              26.3) docker_image=andreabogazzi/jtcore263:latest ;;
+              *) echo "Unsupported DE25 Quartus version: $DE25_QUARTUS" >&2; exit 1 ;;
+            esac
           fi
 
           docker_args=(--network host)
@@ -157,13 +170,17 @@ jobs:
               -e LD_PRELOAD=/lib/x86_64-linux-gnu/libudev.so.1
               -e DE25_PLATFORM_INPUTS=/de25/platform
               -e DE25_EXPECTED_HPS_IO_HASH_FILE=/de25/platform/menu_v2.rbf.hps-io-hash)
+            if [[ "$DE25_QUARTUS" == "26.3" ]]; then
+              docker_args+=(-e DE25_QUARTUS=26.3
+                -e DE25_HPS_PARTITION_QDB=/de25/platform/de25_mister_hps_ae17_synth.qdb)
+            fi
           fi
 
           test -e "cores/${{ matrix.core }}/cfg/macros.def"
 
           mkdir -p log
           echo "Using Docker image $docker_image"
-          docker run "${docker_args[@]}" -e BETAKEY=${{ secrets.BETAKEY }} -e JTFRAME_SEED -v "$(pwd)":/jtcores "$docker_image" /jtcores/modules/jtframe/devops/xjtcore.sh "${{ matrix.core }}" "${{ matrix.target }}" 2>&1 | tee log/compile.log
+          docker run "${docker_args[@]}" -e BETAKEY -e JTFRAME_SEED -v "$(pwd)":/jtcores "$docker_image" /jtcores/modules/jtframe/devops/xjtcore.sh "${{ matrix.core }}" "${{ matrix.target }}" 2>&1 | tee log/compile.log
 
       # Ship the build log, including the timing results, for every compile.
       # jtframe/bin/jtcore writes it to log/<target>/<core>.log inside the

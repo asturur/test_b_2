@@ -2,26 +2,43 @@
 set -euo pipefail
 
 output=${1:?Pass the DE25 build input directory}
+quartus_version=${2:-25.3.1}
 scripts=$(cd -- "$(dirname -- "$0")" && pwd)
+target=$(dirname -- "$scripts")
+
+case "$quartus_version" in
+    25.3.1)
+        partition=fdcd
+        ;;
+    26.3)
+        partition=ae17
+        ;;
+    *)
+        echo "Unsupported DE25 Quartus version: $quartus_version" >&2
+        exit 1
+        ;;
+esac
+
+verify_input() (
+    local directory=$1 file=$2
+    cd -- "$directory"
+    awk -v file="$file" '$2 == file' "$scripts/build-inputs.sha256" | sha256sum -c -
+)
+
+qdb="de25_mister_hps_${partition}_synth.qdb"
+verify_input "$target" "$qdb"
+
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
-
-platform_archive=de25-platform-v2-build-artifacts-20260825.tar.gz
 terasic_archive=DE25-Nano_revB_v.1.0.0_ResourcePackage.zip
-gh release download de25-platform-v2-20260825 --repo ahmadexp/MiSTer-DE25-Nano \
-    --pattern "$platform_archive" --dir "$stage"
 curl --fail --location --silent --show-error --retry 3 \
     "https://dl2.terasic.com/resources/de25-nano/$terasic_archive" \
     --output "$stage/$terasic_archive"
-(
-    cd "$stage"
-    sha256sum -c "$scripts/build-inputs.sha256"
-)
+verify_input "$stage" "$terasic_archive"
 
 mkdir -p "$output/terasic-ghrd"
-tar -xzf "$stage/$platform_archive" -C "$output" --strip-components=2 \
-    artifacts/menu-v2/de25_mister_hps_fdcd_synth.qdb
-cp "$scripts/fdcd.hps-io-hash" "$output/menu_v2.rbf.hps-io-hash"
+cp -- "$target/$qdb" "$output/"
+cp -- "$scripts/$partition.hps-io-hash" "$output/menu_v2.rbf.hps-io-hash"
 
 ghrd=Demonstration/SoC_FPGA/GHRD
 unzip -p "$stage/$terasic_archive" "$ghrd/software/u-boot/spl/u-boot-spl-dtb.hex" \
