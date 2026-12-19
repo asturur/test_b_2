@@ -1,0 +1,273 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package files
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"text/template"
+
+	"github.com/Masterminds/sprig/v3"
+
+	"jotego/jtframe/cfgstr"
+	"jotego/jtframe/common"
+	"jotego/jtframe/macros"
+	"jotego/jtframe/mra"
+)
+
+var gamebubInclude = regexp.MustCompile("(?m)^[ \t]*`include[ \t]*\"[^\"\r\n]+\"")
+
+// Keep HDL beside the staged $readmem files, but resolve local headers from
+// the original source directory. Shared and generated headers stay in rtl/.
+func gamebubIncludes(data []byte, src, rtl string) ([]byte, error) {
+	dir := filepath.Dir(src)
+	rel, err := filepath.Rel(rtl, dir)
+	if err != nil {
+		return nil, err
+	}
+	return gamebubInclude.ReplaceAllFunc(data, func(line []byte) []byte {
+		i := bytes.IndexByte(line, '"') + 1
+		header := string(line[i : len(line)-1])
+		if filepath.IsAbs(header) || !common.FileExists(filepath.Join(dir, header)) {
+			return line
+		}
+		return fmt.Appendf(nil, "%s%s\"", line[:i], filepath.ToSlash(filepath.Join(rel, header)))
+	}), nil
+}
+
+// Mill scans rtl/ recursively. Build a fresh tree so sources disabled by a
+// macro or removed from files.yaml cannot leak into subsequent builds.
+func dumpGamebub(core string, files []string) error {
+	color, _ := strconv.Atoi(macros.Get("JTFRAME_COLORW"))
+	if color < 4 || color > 8 {
+		return fmt.Errorf("Game Bub Rev 4 requires 4 to 8 bits per color")
+	}
+	for _, key := range []string{"JTFRAME_WIDTH", "JTFRAME_HEIGHT", "JTFRAME_RATE"} {
+		if macros.Get(key) == "" {
+			return fmt.Errorf("Game Bub video requires %s", key)
+		}
+	}
+	lf := macros.IsSet("GAMEBUB_LF_SRAM")
+	wide := macros.IsSet("GAMEBUB_WIDE")
+	if wide && (!lf || macros.Get("JTFRAME_WIDTH") != "416") {
+		return fmt.Errorf("Game Bub wide scanout requires a 416-pixel SRAM source")
+	}
+	if lf {
+		full := macros.IsSet("JTFRAME_LF_FULLV")
+		fast := macros.IsSet("JTFRAME_SDRAM96")
+		konami := wide && full && fast && macros.IsSet("JTFRAME_PLL6000") && macros.Get("JTFRAME_PXLCLK") == "8"
+		sega := !wide && !full && !fast && macros.IsSet("JTFRAME_PLL6293") && macros.Get("JTFRAME_PXLCLK") == "6" && macros.Get("JTFRAME_WIDTH") == "320"
+		if !macros.IsSet("JTFRAME_LF_BUFFER") || macros.IsSet("JTFRAME_LF_ZOOM") ||
+			macros.Get("JTFRAME_LF_HW") != "9" || macros.Get("JTFRAME_LF_VW") != "8" || !(konami || sega) {
+			return fmt.Errorf("Game Bub SRAM requires 512x256 pages and a supported 8- or 12-clock pixel schedule")
+		}
+	}
+	for _, key := range []string{
+		"JTFRAME_SDRAM_LARGE", "JTFRAME_SDRAM_XL", "JTFRAME_SDRAM_CACHE",
+		"JTFRAME_LF_BUFFER", "JTFRAME_MR_GAME_DDR", "JTFRAME_SRAM",
+		"JTFRAME_SAVEGAME", "JTFRAME_CHEAT", "JTFRAME_GAME_UART",
+		"JTFRAME_PADDLE", "JTFRAME_SPINNER",
+	} {
+		if key == "JTFRAME_LF_BUFFER" && lf {
+			continue
+		}
+		if macros.IsSet(key) {
+			return fmt.Errorf("Game Bub Rev 4 does not yet support %s", key)
+		}
+	}
+	if err := writeGamebubMetadata(core); err != nil {
+		return err
+	}
+	work, err := os.MkdirTemp(".", ".jtframe-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	rtl := filepath.Join(work, "rtl")
+	if err = os.Mkdir(rtl, 0755); err != nil {
+		return err
+	}
+	if err = os.WriteFile(filepath.Join(rtl, "jtframe_defs.svh"), cfgstr.VerilogHeader(), 0644); err != nil {
+		return err
+	}
+	for _, pattern := range []string{
+		common.FrameworkPath("hdl", "inc", "*.inc"),
+		common.FrameworkPath("hdl", "inc", "*.vh"),
+		common.FrameworkPath("hdl", "sound", "*.hex"),
+		common.FrameworkPath("bin", "font0.hex"),
+		common.FrameworkPath("hdl", "video", "logo*.hex"),
+		filepath.Join(os.Getenv("MODULES"), "jt6295", "hdl", "jt6295_up4*.hex"),
+		common.CorePath(core, "hdl", "*.hex"),
+		common.CorePath(core, "hdl", "*.vh"),
+		common.CorePath(core, "hdl", "*.inc"),
+		"*.hex", "*.uc", "*.vh",
+	} {
+		extra, err := filepath.Glob(pattern)
+		if err != nil {
+			return err
+		}
+		files = merge(files, extra)
+	}
+	files = append(files, common.FrameworkPath("hdl", "inc", "jtframe_game_instance.v"))
+	if macros.IsSet("JTFRAME_MEMGEN") {
+		files = append(files, "mem_ports.inc")
+	}
+	for _, src := range files {
+		switch filepath.Base(src) {
+		case "fx68k.sv":
+			for _, rom := range []string{"microrom.mem", "nanorom.mem"} {
+				files = append(files, filepath.Join(filepath.Dir(src), rom))
+			}
+		case "jt539_regram.sv":
+			files = append(files, filepath.Join(filepath.Dir(src), "regseq.hex"))
+		}
+	}
+	// References are relative to the final rtl/ directory, not the staging tree.
+	base, err := filepath.Abs("rtl")
+	if err != nil {
+		return err
+	}
+	for _, src := range files {
+		name := filepath.Base(src)
+		if filepath.Ext(src) == ".sdc" {
+			// Several dependencies may each supply timing.sdc. Keep their
+			// paths distinct in the tree scanned by the Game Bub framework.
+			src, err = filepath.Abs(strings.TrimSuffix(src, ".sdc") + ".xdc")
+			if err != nil {
+				return err
+			}
+			name, err = filepath.Rel(os.Getenv("JTROOT"), src)
+			if err != nil || !filepath.IsLocal(name) {
+				return fmt.Errorf("Game Bub: timing file outside JTROOT: %s", src)
+			}
+			if err := os.MkdirAll(filepath.Join(rtl, filepath.Dir(name)), 0755); err != nil {
+				return err
+			}
+		}
+		data, err := os.ReadFile(src)
+		if err != nil {
+			return err
+		}
+		// The shared game instance is an include, never a compilation unit.
+		if name == "jtframe_game_instance.v" {
+			name += "h"
+		} else {
+			switch filepath.Ext(name) {
+			case ".v", ".sv":
+				name = strings.TrimSuffix(name, filepath.Ext(name)) + ".sv"
+				data, err = gamebubIncludes(data, src, base)
+				if err != nil {
+					return err
+				}
+				data = append([]byte("`include \"jtframe_defs.svh\"\n"), data...)
+				fallthrough
+			case ".vh", ".svh":
+				// Microcode can be read from a module or a generated header.
+				data = bytes.ReplaceAll(data, []byte(`.uc"`), []byte(`.mem"`))
+			case ".uc":
+				// Vivado project generation recognizes .mem for readmemb.
+				name = strings.TrimSuffix(name, ".uc") + ".mem"
+			case ".vhd", ".vhdl", ".inc", ".hex", ".mem", ".dat", ".xdc":
+			default:
+				return fmt.Errorf("unsupported Game Bub source %s", src)
+			}
+		}
+		dest := filepath.Join(rtl, name)
+		if common.FileExists(dest) {
+			// FIR coefficients can be generated locally and supplied by JTFRAME.
+			if filepath.Ext(name) == ".hex" {
+				if existing, err := os.ReadFile(dest); err == nil && bytes.Equal(existing, data) {
+					continue
+				}
+			}
+			return fmt.Errorf("duplicate Game Bub source %s", name)
+		}
+		if err = os.WriteFile(dest, data, 0644); err != nil {
+			return err
+		}
+	}
+	old, err := os.Lstat("rtl")
+	if os.IsNotExist(err) {
+		return os.Rename(rtl, "rtl")
+	}
+	if err != nil {
+		return err
+	}
+	if !old.IsDir() || !common.FileExists("rtl/jtframe_defs.svh") {
+		return fmt.Errorf("refusing to replace unmanaged rtl directory")
+	}
+	previous := filepath.Join(work, "previous")
+	if err = os.Rename("rtl", previous); err != nil {
+		return err
+	}
+	if err = os.Rename(rtl, "rtl"); err != nil {
+		if restore := os.Rename(previous, "rtl"); restore != nil {
+			return fmt.Errorf("%w (restoring generated RTL: %v)", err, restore)
+		}
+		return err
+	}
+	return nil
+}
+
+// A single core package accepts all of its MRA sets. Game Bub resolves
+// each accompanying .dip and .RAM from the ROM selected at load time.
+func writeGamebubMetadata(core string) error {
+	meta, err := mra.ReadCoreROMInfo(core)
+	if err != nil {
+		return fmt.Errorf("Game Bub: %w", err)
+	}
+	if meta.ROMSize <= 0 || meta.ROMSize > 32<<20 {
+		return fmt.Errorf("Game Bub: %s ROM size %#x must fit in the 32 MiB ROM window", core, meta.ROMSize)
+	}
+	if meta.NVRAMSize%4 != 0 || meta.NVRAMSize > 32<<20 {
+		return fmt.Errorf("invalid default NVRAM size for %s", core)
+	}
+	if meta.NVRAMSize != 0 {
+		macros.Set("GAMEBUB_NVRAM", "1")
+	}
+	useDIPFile := !macros.IsSet("GAMEBUB_DIP")
+	if useDIPFile {
+		// If there is no .dip, unconnected switch inputs read high.
+		dips := meta.DIPDefaults
+		if len(dips) > 8 {
+			return fmt.Errorf("DIP defaults for %s exceed 32 bits", core)
+		}
+		dips = strings.Repeat("f", 8-len(dips)) + dips
+		if _, err := strconv.ParseUint(dips, 16, 32); err != nil {
+			return fmt.Errorf("invalid DIP defaults for %s: %w", core, err)
+		}
+		macros.Set("GAMEBUB_DIP", "0x"+dips)
+	}
+	if err := os.MkdirAll("metadata", 0755); err != nil {
+		return err
+	}
+	title, _, _ := strings.Cut(meta.Name, " (")
+	if title == "" {
+		title = macros.Get("CORENAME")
+	}
+	data := struct {
+		mra.CoreROMInfo
+		Core, Title string
+		UseDIPFile  bool
+	}{meta, macros.Get("CORENAME"), title, useDIPFile}
+	for _, name := range []string{"core.json", "files.json"} {
+		path := common.FrameworkPath("target", "gamebub", "metadata", name+".in")
+		t, err := template.New(name + ".in").Funcs(sprig.FuncMap()).ParseFiles(path)
+		if err != nil {
+			return err
+		}
+		var out bytes.Buffer
+		if err := t.Execute(&out, data); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join("metadata", name), out.Bytes(), 0644); err != nil {
+			return err
+		}
+	}
+	return nil
+}

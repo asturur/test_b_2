@@ -94,6 +94,7 @@ jtframe:
       - jtframe_dual_ram.v
       - jtframe_dual_ram16.v
       - jtframe_dual_ram32.v
+      - jtframe_dual_rom.v
       - jtframe_dualwr_ram.v
       - jtframe_dualwr_ram16.v
       - jtframe_rpwp_ram.v
@@ -105,9 +106,11 @@ jtframe:
       - jtframe_ioctl_dump.v
   # Cheat system (enabled with JTFRAME_CHEAT)
   - from: cpu
+    when: [ JTFRAME_CHEAT ]
     get:
       - pauloblaze.yaml
   - from: cheat
+    when: [ JTFRAME_CHEAT ]
     get:
       - jtframe_cheat.v
       - jtframe_cheat_rom.v

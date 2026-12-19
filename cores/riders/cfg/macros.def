@@ -50,3 +50,7 @@ NOTMNT2
 [pocket]
 # Needed for glfgreat
 JTFRAME_SRAM
+
+[gamebub]
+NOPSAC
+NOTMNT2

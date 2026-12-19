@@ -13,7 +13,7 @@ JTFRAME_STEREO
 JTFRAME_DIPBASE=24
 
 # This game is skipped for
-# all platforms except Pocket, MiSTer & family, NeptUNO and SiDi128
+# all platforms except Pocket, MiSTer & family, NeptUNO, SiDi128 and Game Bub
 JTFRAME_SKIP
 
 # The decrypter module is
@@ -72,3 +72,6 @@ CORE_OSD=OKM,Control Type,A.Stick,A.Triggers,A.Wheel;
 
 [sidi128]
 JTFRAME_LF_SDRAM_BUFFER
+
+[gamebub]
+-JTFRAME_SKIP

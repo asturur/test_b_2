@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package files
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"jotego/jtframe/common"
+	"jotego/jtframe/macros"
+)
+
+func TestGamebubTiming(t *testing.T) {
+	t.Setenv("JTFRAME_SOURCE_COMMIT", "0123abcd")
+	t.Chdir(t.TempDir())
+	fl := file_list{args: Args{Corename: "gng", Target: "gamebub", Format: "syn"}}
+	if err := fl.prepare_macros(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("mem_ports.inc", nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	// System 16B alone selects three different timing.sdc files.
+	root := os.Getenv("JTROOT")
+	paths := []string{
+		"cores/cps3/syn/timing",
+		"cores/s16/syn/timing", "cores/s16b/syn/timing",
+		"modules/jt8051/syn/timing", "modules/jtframe/syn/cpu/ika32010/timing",
+		"modules/jttc0030cmd/syn/timing", "modules/jtz8000/syn/timing",
+	}
+	var sources []string
+	for _, path := range paths {
+		sources = append(sources, filepath.Join(root, path+".sdc"))
+	}
+	if err := fl.dump_files(sources); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range paths {
+		want, err := os.ReadFile(filepath.Join(root, path+".xdc"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(filepath.Join("rtl", path+".xdc"))
+		if err != nil || len(got) == 0 || !bytes.Equal(got, want) {
+			t.Fatalf("incorrect Vivado constraints for %s: %v", path, err)
+		}
+	}
+	if err := fl.dump_files([]string{filepath.Join(root, "unmapped.sdc")}); err == nil || !strings.Contains(err.Error(), "unmapped.xdc") {
+		t.Fatal("silently dropped a timing dependency")
+	}
+	if err := fl.dump_files([]string{filepath.Join(root, "..", "outside.sdc")}); err == nil || !strings.Contains(err.Error(), "outside JTROOT") {
+		t.Fatal("accepted a timing file outside JTROOT")
+	}
+}
+
+func TestGamebubLocalIncludes(t *testing.T) {
+	t.Setenv("JTFRAME_SOURCE_COMMIT", "0123abcd")
+	t.Chdir(t.TempDir())
+	fl := file_list{args: Args{Corename: "gng", Target: "gamebub", Format: "syn"}}
+	if err := fl.prepare_macros(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir("cpu", 0755); err != nil {
+		t.Fatal(err)
+	}
+	const source = "module cpu;\n  `include \"cpu.inc\" // local\n  `include \"mem_ports.inc\"\nendmodule\n"
+	for name, content := range map[string]string{
+		"mem_ports.inc":  "wire [WIDTH-1:0] data;\n",
+		"cpu/cpu.v":      source,
+		"cpu/cpu.inc":    "`include \"opcodes.sv\"\n",
+		"cpu/opcodes.sv": "localparam WIDTH = `JTFRAME_WIDTH;\n",
+	} {
+		if err := os.WriteFile(name, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := fl.dump_files([]string{"cpu/cpu.v"}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile("rtl/cpu.sv")
+	want := "`include \"jtframe_defs.svh\"\n" + strings.Replace(source, "cpu.inc", "../cpu/cpu.inc", 1)
+	if err != nil || string(data) != want {
+		t.Fatalf("expected only the local include to change, got %q (%v)", data, err)
+	}
+	if _, err := exec.LookPath("iverilog"); err == nil {
+		cmd := exec.Command("iverilog", "-g2012", "-grelative-include", "-tnull", "cpu.sv")
+		cmd.Dir = "rtl"
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("iverilog: %v\n%s", err, out)
+		}
+	}
+}
+
+func TestGamebubFramebuffer(t *testing.T) {
+	t.Setenv("JTFRAME_SOURCE_COMMIT", "0123abcd")
+	sram := common.FrameworkPath("target", "gamebub", "hdl", "jtframe_gamebub_fb.sv")
+	for _, tc := range []struct {
+		name, flags string
+		external    bool
+	}{
+		{"double_bram", "", false},
+		{"single_bram", "GAMEBUB_FB_SINGLE", false},
+		{"double_sram", "GAMEBUB_FB_SRAM", true},
+		{"single_sram", "GAMEBUB_FB_SRAM,GAMEBUB_FB_SINGLE", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fl := file_list{args: Args{Corename: "gng", Target: "gamebub", Format: "syn", AddMacro: tc.flags}}
+			if err := fl.prepare_macros(); err != nil {
+				t.Fatal(err)
+			}
+			files, err := fl.collect_target()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if slices.Contains(files, sram) != tc.external {
+				t.Errorf("expected SRAM controller enabled = %t", tc.external)
+			}
+		})
+	}
+}
+
+func TestGamebubPLLs(t *testing.T) {
+	t.Setenv("JTFRAME_SOURCE_COMMIT", "0123abcd")
+	target := common.FrameworkPath("target", "gamebub")
+	for _, family := range []string{"5000", "6000", "6048", "6125", "6144", "6293", "6443", "6671", "7000", "7159"} {
+		for _, mode := range []string{"normal", "fast"} {
+			t.Run(family+"/"+mode, func(t *testing.T) {
+				fl := file_list{args: Args{Corename: "gng", Target: "gamebub", Format: "syn",
+					AddMacro: "JTFRAME_PLL=jtframe_pll" + family}}
+				if mode == "fast" {
+					fl.args.AddMacro += ",JTFRAME_SDRAM96"
+				}
+				if err := fl.prepare_macros(); err != nil {
+					t.Fatal(err)
+				}
+				files, err := fl.collect_target()
+				if err != nil {
+					t.Fatal(err)
+				}
+				var plls []string
+				for _, path := range files {
+					if filepath.Base(path) == "pll.sv" {
+						plls = append(plls, path)
+					}
+				}
+				want := filepath.Join(target, "hdl", "pll"+family, "pll.sv")
+				mmcm := filepath.Join(target, "hdl", "jtframe_gamebub_mmcm.sv")
+				if !slices.Equal(plls, []string{want}) || !slices.Contains(files, mmcm) {
+					t.Fatalf("want %s and its MMCM, got %v", want, files)
+				}
+				// Icarus is optional on build hosts. When present, compare the
+				// elaborated primitive parameters with the clocks used by Chisel.
+				if _, err := exec.LookPath("iverilog"); err != nil {
+					return
+				}
+				sim := filepath.Join(t.TempDir(), "pll")
+				args := []string{"-g2012", "-s", "pll_tb", "-o", sim}
+				if mode == "fast" {
+					args = append(args, "-DJTFRAME_SDRAM96")
+				}
+				for _, key := range []string{"JTFRAME_MCLK", "GAMEBUB_DISPLAY_HZ", "GAMEBUB_SPI_HZ"} {
+					args = append(args, "-D"+key+"="+macros.Get(key))
+				}
+				args = append(args, want, mmcm, filepath.Join(target, "ver", "gng_tb.sv"), filepath.Join(target, "ver", "pll_tb.sv"))
+				if out, err := exec.Command("iverilog", args...).CombinedOutput(); err != nil {
+					t.Fatalf("iverilog: %v\n%s", err, out)
+				}
+				if out, err := exec.Command("vvp", sim).CombinedOutput(); err != nil {
+					t.Fatalf("vvp: %v\n%s", err, out)
+				}
+			})
+		}
+	}
+}

@@ -1,0 +1,272 @@
+# Game Bub Rev 4
+
+Run the whole build in the same Linux image as CI. From the JTCORES root,
+start a shell in the private image listed in [toolchains.json](../../cfg/toolchains.json).
+
+```sh
+docker run --rm -it --init --platform linux/amd64 --shm-size=1g \
+  -v "$PWD:/jtcores" -w /jtcores \
+  andreabogazzi/gamebub-open
+```
+
+If the checkout contains a macOS build of `jtframe`, first run
+`go build -C modules/jtframe/src/jtframe -o /usr/local/bin/jtframe .`
+inside the container. This keeps the host binary intact.
+
+Use the standard commands in that shell or on a Linux host with the
+toolchain on PATH.
+
+```sh
+source setprj.sh
+jtcore gng -t gamebub --nodbg --nolinter
+```
+
+The target lives in `modules/jtframe/target/gamebub/`. Edit that directory
+for board-specific changes. The contents of `cores/gng/gamebub/` are generated.
+The build log is `log/gamebub/jtgng.log`.
+
+The [framework](framework/) is part of JTCORES. Its upstream base is
+[gamebub/framework at ea5a519](https://github.com/gamebub/framework/tree/ea5a519d1597132caa181773ce7eb85b52085e50).
+Edit the sources here. Each build copies them into the core's build directory.
+The framework and HDMI licenses are included with the sources.
+
+## One-time setup
+
+* Initialize the core's regular dependencies. GNG uses `modules/jt12` and its nested JT49.
+  System 16B also needs JT7759 and JT8051. Run and Gun needs JT539.
+  A recursive submodule checkout covers these dependencies.
+* The image includes the Go toolchain and modules, Mill, Scala, Chisel,
+  firtool and Edalize dependencies. An existing volume mounted at
+  `/root/.cache` hides the bundled caches. As in CI, use `--nolinter`
+  when running Verilator separately.
+
+## Compile selected cores
+
+Use the existing **Compile selected cores** workflow with `gamebub` in
+the target list. All targets use the same job, `xjtcore.sh`, MRA generation,
+`jtutil seed`, and log and release uploads. [toolchains.json](../../cfg/toolchains.json)
+specifies the Docker image, report format and optional fixed seed.
+
+The [image recipe](../../devops/gamebub-open.df) extends `jotego/jtcore-base`.
+Keep the image private. For authenticated Docker Hub pulls, set the
+Actions secret `DOCKERHUB_TOKEN` to a **Repo Read-only** access token and
+the repository variable `DOCKERHUB_USERNAME` to its owner's Docker ID.
+The login applies to all targets and is skipped when the variable is unset.
+The workflow defaults to `ubuntu-latest`. To use a runner with preinstalled
+images, set the repository variable `JTCORE_RUNNER` to its label.
+
+## Build and install
+
+`jtcore` resolves the usual core and target macros, memory, registers and
+source lists. `jtframe files syn` stages the selected sources and memory files
+under `rtl/` for the framework to discover. In the staged Verilog, local
+includes point back to the original headers by relative path. The shared build
+command runs Mill and checks the routed Vivado timing report before copying
+the package. Use `--clean`, `--output`, `--nocopy`, `--skip`, `-d` and
+`-u` as for other targets. Quartus seeds, SignalTap, netlist simulation
+and JTAG programming are unavailable for this target.
+
+Copy the corresponding folder from `release/gamebub/cores/` to `/cores/`
+on the microSD card for firmware 1.1 or later. Keep all files together.
+Put each assembled `.rom` together with its matching `.dip` and `.RAM`
+files, when generated, in a games folder on the card. Choose the core,
+then choose a ROM. Select inserts a coin and Start starts player one.
+The handheld supplies player-one buttons only. Games that need a pointing
+device rely on JTFRAME's joystick emulation where enabled.
+
+| Build | Core folder | ROM | Controls |
+| --- | --- | --- | --- |
+| `jtcore gng -t gamebub` | `JTFRAME.GNG` | `gng.rom` | A fires, B jumps |
+| `jtcore riders -t gamebub` | `JTFRAME.RIDERS` | `ssriders.rom` | A shoots, B jumps |
+| `jtcore outrun -t gamebub` | `JTFRAME.OUTRUN` | `outrun.rom` | Left/right steer, A accelerates, B brakes, X toggles gear |
+| `jtcore s16b -t gamebub` | `JTFRAME.S16B` | `goldnaxe.rom` | A attacks, B jumps, X uses magic |
+| `jtcore rungun -t gamebub` | `JTFRAME.RUNGUN` | `rungun.rom` | A shoots/jumps, B passes/steals, X selects |
+
+The standard MRA command produces these files in `rom/`. Use `--path`
+to select a directory of MAME ZIPs outside `~/.mame/roms`.
+
+```sh
+jtframe mra gng --setname gng --skipPocket
+jtframe mra riders --setname ssriders --skipPocket
+jtframe mra outrun --setname outrun --skipPocket
+jtframe mra s16b --setname goldnaxe --skipPocket
+jtframe mra rungun --setname rungun --skipPocket
+```
+
+## Trace Vivado file use
+
+Inside the same container, set `GAMEBUB_TRACE=1` to monitor the Vivado
+tree with Linux inotify. No extra privileges are needed.
+
+```sh
+GAMEBUB_TRACE=1 jtcore s16b -t gamebub --nolinter
+GAMEBUB_TRACE=1 jtcore rungun -t gamebub --nolinter
+python3 "$JTFRAME/target/gamebub/vivado_trace.py" --report \
+  /opt/Xilinx/2025.2 log/gamebub/usage \
+  log/gamebub/jts16b-vivado log/gamebub/jtrungun-vivado
+```
+
+Each `log/gamebub/<core>-vivado/files.tsv` records the first observed open
+of each regular file, including child processes. A traced rebuild replaces
+that core's trace. The `exit` file records Mill's exit code. Check the
+`jtcore` result separately for timing. Missing watches and queue overflow
+fail tracing. Only combine completed traces from the same image.
+
+The report ranks regular files by size in `usage/opened.tsv` and
+`usage/unopened.tsv`. Sizes exclude directories, symlinks, the base image
+and Docker's compressed copy. Unopened files are candidates for testing.
+The trace misses existence checks, directory listings and untested flows.
+Verify any reduced installation with fresh builds before replacing an image.
+
+## One core, multiple games
+
+A single build serves the games supported by its hardware. The standard
+`jtframe mra` command can generate all sets by omitting `--setname`.
+Game Bub uses [dependent files](https://docs.gamebub.net/developing-cores/reference-metadata/)
+in `files.json` to look up the selected ROM's configuration. For example,
+selecting `goldnaxe.rom` loads `goldnaxe.dip`, and selecting `ssriders.rom`
+loads `SSRIDERS.RAM` on the case-insensitive SD card. Keep the matching
+basename when renaming files. The device reads the assembled files directly.
+The MRA XML stays on the build machine.
+
+* `.dip` holds the switch value as four or eight hexadecimal digits.
+  Regenerate older two- or six-digit files with `jtframe mra` before
+  copying them. The host transfers complete 32-bit words. If absent, the
+  switches use the MRA defaults for the set matching the core name or
+  the sole main set. With neither, all switches start high. An explicit
+  `-d GAMEBUB_DIP=...` fixes the value and disables loading `.dip`.
+* `.RAM` initializes EEPROM. Include it for games such as Sunset Riders
+  and Run and Gun that need it for correct startup. The firmware reads
+  this file once and does not save changes back to it.
+
+`jtframe files syn` derives the supported file sizes from the core's
+`cfg/mame2mra.toml`, resolved macros and MAME XML. It measures the largest
+base ROM layout across the release sets, including padding and headers.
+The bus ranges in `mem.yaml` describe runtime memory and can differ from
+the file size. The menu uses the core name if several main games share
+the core and none matches its name.
+
+## Current support
+
+The table shows example ROMs. Availability in MRA does not guarantee
+hardware support. The Riders build omits the TMNT2 sprite hardware
+and Golfing Greats PSAC. Out Run uses the unencrypted sitdown/upright
+Rev B set. The Golden Axe set 6 US ROM includes its 8751 dump.
+Run and Gun EAA uses the MRA startup patch. Persistent saves are unavailable.
+
+GNG outputs 256×224 and System 16B outputs 320×224, both with mono audio
+on both channels. Riders and Out Run output 320×224 with stereo audio.
+Out Run and Run and Gun use the external SRAM for two 512×256 pages of
+16-bit pixels. The adapter reads once and writes up to twice per pixel
+period. For Run and Gun it samples 360 of the 416 active pixels per line
+across the full width for the 2× handheld scaler. Run and Gun uses RGB333
+to leave room for game memory. The other cores use RGB444.
+
+## Display framebuffer
+
+The default keeps the Game Bub framework's two on-chip frames.
+Use the standard `jtcore` switches independently or together.
+
+| Storage | Frames | Example |
+| --- | --- | --- |
+| BRAM | Two | `jtcore gng -t gamebub` |
+| BRAM | One | `jtcore gng -t gamebub -d GAMEBUB_FB_SINGLE` |
+| SRAM | Two | `jtcore gng -t gamebub -d GAMEBUB_FB_SRAM` |
+| SRAM | One | `jtcore gng -t gamebub -d GAMEBUB_FB_SRAM -d GAMEBUB_FB_SINGLE` |
+
+When SRAM is free, start with double buffering in SRAM to save BRAM and
+keep frame swaps. A single buffer can tear on either display, especially
+on the rotated LCD. It saves one frame in the selected memory. Both SRAM
+modes use the same small amount of BRAM for queued writes and a scanline.
+
+The core developer assigns the [Rev 4 SRAM](https://docs.gamebub.net/developing-cores/reference-interfaces/).
+The display controller takes the whole port. Each pixel uses one 16-bit
+word, with up to 131,072 pixels per frame in double mode or 262,144 in
+single mode. Out Run and Run and Gun already use that port for
+`GAMEBUB_LF_SRAM`. Use `GAMEBUB_FB_SINGLE` alone to save BRAM there.
+The build does not arbitrate, check ownership or switch modes.
+
+[JTCore.scala.in](JTCore.scala.in) passes both settings to `VideoV0`.
+[HandheldTop](framework/src/main/scala/platform/handheld/HandheldTop.scala)
+uses them to instantiate the [framebuffer](framework/src/main/scala/platform/handheld/Framebuffer.scala).
+The scaler supplies a source pixel address and a read enable advanced by
+`framebuffer.latency` plus the filter delay. Reads take three display
+clocks in BRAM and four in SRAM.
+The [SRAM controller](hdl/jtframe_gamebub_fb.sv) replays consecutive
+lines with the same starting address from a local row. It drains a
+1,024-entry write FIFO during blanking and repeated lines. Check this
+bandwidth when changing scaling or pixel rates. The video input cannot
+stall when the FIFO fills. The overlay stays on-chip.
+
+## Clocks
+
+[cfg/files.yaml](cfg/files.yaml) selects one fixed `hdl/pllNNNN/pll.sv`
+using the standard `JTFRAME_PLL` macro (default `jtframe_pll6000`).
+Each module supplies the dividers for one [MMCM](hdl/jtframe_gamebub_mmcm.sv)
+driven by the 50 MHz reference. `JTFRAME_SDRAM96` selects the fast system
+clock. The 6000 and 6671 families change VCO settings in fast mode to
+keep the SDRAM divider integral. The other families share a VCO across
+both modes. Each bitstream contains only the selected configuration.
+
+| PLL | Normal system MHz | Fast system MHz |
+| --- | ---: | ---: |
+| [5000](hdl/pll5000/pll.sv) | 40.000000 | 80.000000 |
+| [6000](hdl/pll6000/pll.sv) | 48.000000 | 96.022727 |
+| [6048](hdl/pll6048/pll.sv) | 48.379630 | 96.759259 |
+| [6125](hdl/pll6125/pll.sv) | 48.995536 | 97.991071 |
+| [6144](hdl/pll6144/pll.sv) | 49.147727 | 98.295455 |
+| [6293](hdl/pll6293/pll.sv) | 50.347222 | 100.694444 |
+| [6443](hdl/pll6443/pll.sv) | 51.562500 | 103.125000 |
+| [6671](hdl/pll6671/pll.sv) | 53.365385 | 106.770833 |
+| [7000](hdl/pll7000/pll.sv) | 55.989583 | 111.979167 |
+| [7159](hdl/pll7159/pll.sv) | 57.291667 | 114.583333 |
+
+Keep the [Go clock declarations](../../src/jtframe/macros/gamebub.go)
+in sync with the modules. They provide `JTFRAME_MCLK` for JTFRAME clock
+enables and the system, display and SPI frequencies for `ClocksV0`.
+The video frame period still comes from `JTFRAME_RATE`. Cores without
+`JTFRAME_PXLCLK` supply their own pixel enables.
+`TestGamebubPLLs` checks source selection in both modes. With Icarus
+Verilog installed it also compares the MMCM parameters to those declarations.
+
+Game Bub uses the shared `jtframe_board` for reset, controls, audio, video
+and SDRAM. `JTFRAME_SDRAM_SPLIT` passes input data, output data and output
+enable separately to SdramV0. The Game Bub framework drives the physical pins.
+
+One 32 MiB chip is enabled through SdramV0. The default SDRAM phase
+is 135 degrees with `JTFRAME_SHIFT=1`. Fast pll6000 uses 130.909 degrees.
+Fast mode samples data on the falling system edge.
+External SDRAM and SRAM input and output delays
+are not yet constrained. Vivado also reports
+unconstrained pins on the framework's HDMI audio clock. A passing
+timing report leaves external memory and gameplay to verify on hardware.
+Vivado uses XDC. The generator reports omitted Quartus SDC files.
+Cores requiring two chips need further work.
+
+## Simulation
+
+After generating GNG, run the target test from the repository root with
+Icarus Verilog installed.
+
+```sh
+FRAME=1 modules/jtframe/target/gamebub/ver/test.sh
+```
+
+This tests the host interface, reset, Halt and restart, controls and four SDRAM banks
+with synthetic data. It checks readback through the main CPU ROM slot
+at three access times and counts active lines and pixels in a frame.
+Omit `FRAME=1` for the shorter checks. The test uses behavioral clocks
+and does not boot a game.
+
+With `GAMEBUB_FB_SRAM` enabled, the same command also checks the display
+controller against a 12 ns SRAM model. It exercises rotated LCD and HDMI
+scanout, concurrent pixel writes, bus turnaround and host reads.
+
+After generating Run and Gun, test the external SRAM adapter with
+
+```sh
+modules/jtframe/target/gamebub/ver/test.sh "$JTROOT/cores/rungun/gamebub"
+```
+
+This checks write timing and scanout with a synthetic renderer and a
+12 ns SRAM model. It compares all 416×224 active pixels of a frame.

@@ -105,7 +105,7 @@ func read_macros(core, target string, extra ...string) error {
 	macros = make(map[string]string)
 	bare_macros = make(map[string]bool)
 	AddKeyValPairs(extra...)
-	e := read_target_macros(target)
+	e := read_target_macros(target, core)
 	if e != nil {
 		return e
 	}
@@ -206,12 +206,13 @@ func make_mr_lf_bram_macro(target string) {
 	}
 }
 
-func read_target_macros(target string) error {
+// Sections in target.def select a core, just as sections in macros.def select a target.
+func read_target_macros(target, core string) error {
 	fname := common.FrameworkPath("target", target, "target.def")
 	if !common.FileExists(fname) {
 		return nil
 	}
-	return parse_def(fname, target)
+	return parse_def(fname, core)
 }
 
 func parse_def(path string, target string) error {
@@ -465,6 +466,9 @@ func prepare_input_record() {
 }
 
 func make_clocks(target string) (mclk int, e error) {
+	if target == "gamebub" {
+		return make_gamebub_clocks()
+	}
 	// JTFRAME_PLL is defined as the PLL name
 	// in the .def file. This will define that
 	// name as a macro on its own too
