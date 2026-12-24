@@ -139,6 +139,9 @@ func derive_macros(core, target string) error {
 	if uses_sdram_cache(core) {
 		Set("JTFRAME_SDRAM_CACHE", "")
 	}
+	if target == "gamebub" {
+		select_gamebub_sdram()
+	}
 	e := make_commit_macro()
 	if e != nil {
 		return e
@@ -465,6 +468,9 @@ func prepare_input_record() {
 }
 
 func make_clocks(target string) (mclk int, e error) {
+	if target == "gamebub" {
+		return make_gamebub_clocks()
+	}
 	// JTFRAME_PLL is defined as the PLL name
 	// in the .def file. This will define that
 	// name as a macro on its own too
