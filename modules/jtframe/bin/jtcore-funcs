@@ -270,7 +270,7 @@ announce() {
 
 rbf_in_output_files() {
     case $TARGET in
-        mister|sockit|de1soc|de10std|neptuno|de25) return 0 ;;
+        mister|sockit|de1soc|de10std|de25) return 0 ;;
         *) return 1 ;;
     esac
 }

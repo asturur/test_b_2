@@ -258,7 +258,7 @@ func (info seed_release) rbf_name() string {
 
 func (info seed_release) uses_output_files() bool {
 	switch info.target {
-	case "mister", "neptuno", "de25":
+	case "mister", "de25":
 		return true
 	}
 	return false

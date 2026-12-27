@@ -36,6 +36,6 @@ JTFRAME_CRT480I_RING=128
 [de25]
 -JTFRAME_180SHIFT
 
-[mist|sidi|sidi128|pocket|neptuno]
-# The 1 MB VRAM lives in the DE10-Nano DDR3 (JTFRAME_MR_GAME_DDR): MiSTer only
+[mist|sidi|sidi128|pocket]
+# The 1 MB VRAM needs game DDR access (JTFRAME_MR_GAME_DDR).
 JTFRAME_SKIP
