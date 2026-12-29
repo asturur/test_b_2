@@ -182,6 +182,11 @@ jobs:
           echo "Using Docker image $docker_image"
           docker run "${docker_args[@]}" -e BETAKEY -e JTFRAME_SEED -v "$(pwd)":/jtcores "$docker_image" /jtcores/modules/jtframe/devops/xjtcore.sh "${{ matrix.core }}" "${{ matrix.target }}" 2>&1 | tee log/compile.log
 
+      # Quartus runs as root and can leave private artifacts and Git index files.
+      - name: Restore runner ownership after DE25 compilation
+        if: always() && matrix.target == 'de25' && steps.compile.outcome != 'skipped'
+        run: sudo chown -Rh --from=root "$(id -u):$(id -g)" "$GITHUB_WORKSPACE"
+
       # Ship the build log, including the timing results, for every compile.
       # jtframe/bin/jtcore writes it to log/<target>/<core>.log inside the
       # container, which maps to ./log/<target>/<core>.log on the runner via
