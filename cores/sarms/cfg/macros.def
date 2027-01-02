@@ -17,5 +17,9 @@ JTFRAME_BA3_START  = 0x6_C000
 MAP_START          = 0xA_C000
 JTFRAME_PROM_START = 0xB_4000
 
+# Full source raster, including blanking.
+JTFRAME_HTOTAL=512
+JTFRAME_VTOTAL=256
+
 [sidi|mist]
 JTFRAME_SCAN2X_NOBLEND

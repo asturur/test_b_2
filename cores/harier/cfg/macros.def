@@ -32,6 +32,10 @@ FD1089_START      =0x1D5000
 # Same as MCU_START
 JTFRAME_PROM_START=0x1D2000
 
+# Full source raster, including blanking.
+JTFRAME_HTOTAL=400
+JTFRAME_VTOTAL=262
+
 [mist|sidi]
 # Not enough BRAM
 JTFRAME_SKIP
