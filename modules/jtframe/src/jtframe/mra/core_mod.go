@@ -124,12 +124,16 @@ func (mod coreMOD) add_ROM_part(rom *XMLNode) {
 	rom.AddNode("part").SetText(mod.hex_string())
 }
 
-func (mod coreMOD) hex_string() string {
-	hexdump := fmt.Sprintf("%02X %02X", mod.coremod&0xFF, (mod.coremod>>8)&0xff)
+func (mod coreMOD) bytes() []byte {
+	data := []byte{byte(mod.coremod), byte(mod.coremod >> 8)}
 	if mod.coremod>>16 != 0 {
-		hexdump = fmt.Sprintf("%s %02X", hexdump, (mod.coremod>>16)&0xff)
+		data = append(data, byte(mod.coremod>>16))
 	}
-	return hexdump
+	return data
+}
+
+func (mod coreMOD) hex_string() string {
+	return fmt.Sprintf("% X", mod.bytes())
 }
 
 func (mod *coreMOD) encode_rotation(machine *MachineXML, is_fixed bool) {

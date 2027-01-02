@@ -2,20 +2,28 @@ include ../../cps1/cfg/common.def
 
 CPS2
 CORENAME=JTCPS2
+JTFRAME_RATE=59.64
 JTFRAME_SDRAM_LARGE
 
 # OSD options
+[mister|pocket]
 CORE_OSD+=O7,1P_hold_for_slow,Off,On;
+
+[*]
 # CPS1.5 games don't have DIP switches
 # but use NVRAM instead
 JTFRAME_OSD_TEST
+include ../../cps15/cfg/qsound.def
 JTFRAME_DIPBASE=16
 JTFRAME_DIAL
 JTFRAME_IOCTL_RD=128
 CPS1_NOOBJ
 
+# Full source raster, including blanking.
+JTFRAME_HTOTAL=512
+JTFRAME_VTOTAL=262
+
 [mist|sidi]
+CPS_QSOUND_SHIFT
 JTFRAME_OSD_NOLOGO
 -JTFRAME_NOSTA
-
-[mister|pocket]

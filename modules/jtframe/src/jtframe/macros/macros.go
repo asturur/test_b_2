@@ -91,7 +91,8 @@ func MakeMacrosWithout(core, target string, discard []string, extra ...string) e
 	if e != nil {
 		return e
 	}
-	e = derive_macros(core, target)
+	clockOverride := target == "gamebub" && (gamebub_hdmi_clock_override(extra) || gamebub_hdmi_clock_override(discard))
+	e = derive_macros(core, target, clockOverride)
 	if e != nil {
 		return e
 	}
@@ -120,7 +121,7 @@ func read_macros(core, target string, extra ...string) error {
 // derive_macros adds the framework macros. The order matters: the clock
 // macros need the defaults, and the regression removal needs the LF buffer
 // decision of make_mr_lf_bram_macro
-func derive_macros(core, target string) error {
+func derive_macros(core, target string, clockOverride bool) error {
 	make_credits_pages(core)
 	make_mr_lf_bram_macro(target)
 	remove_lf_buffer_rotation_conflict()
@@ -138,6 +139,9 @@ func derive_macros(core, target string) error {
 	}
 	if uses_sdram_cache(core) {
 		Set("JTFRAME_SDRAM_CACHE", "")
+	}
+	if target == "gamebub" {
+		select_gamebub_sdram()
 	}
 	e := make_commit_macro()
 	if e != nil {
@@ -164,6 +168,11 @@ func derive_macros(core, target string) error {
 	if e != nil {
 		return e
 	}
+	if target == "gamebub" {
+		if e = make_gamebub_hdmi(mclk, clockOverride); e != nil {
+			return e
+		}
+	}
 	set_sdram_refresh_rate(int64(mclk))
 	add_subcarrier_clk(int64(mclk))
 	e = make_beta_macros(core, target)
@@ -171,25 +180,11 @@ func derive_macros(core, target string) error {
 		return e
 	}
 	remove_regression_without_hdmi(target)
-	remove_regression_with_ddr_video(target)
 	return nil
 }
 
 func remove_regression_without_hdmi(target string) {
 	if target == "mister" && IsSet("MISTER_DEBUG_NOHDMI") {
-		Remove(JTFRAME_REGRESSION)
-	}
-}
-
-// The MiSTer capture writer owns the core's video DDR client. Cores that use
-// DDR continuously for video (LF buffer in DDR or game DDR) have no room for
-// it, so they lose regression. Must run after make_mr_lf_bram_macro.
-func remove_regression_with_ddr_video(target string) {
-	if target != "mister" {
-		return
-	}
-	lf_ddr := IsSet("JTFRAME_LF_BUFFER") && !IsSet("JTFRAME_MR_LF_BRAM")
-	if lf_ddr || IsSet("JTFRAME_MR_GAME_DDR") {
 		Remove(JTFRAME_REGRESSION)
 	}
 }
@@ -465,6 +460,9 @@ func prepare_input_record() {
 }
 
 func make_clocks(target string) (mclk int, e error) {
+	if target == "gamebub" {
+		return make_gamebub_clocks()
+	}
 	// JTFRAME_PLL is defined as the PLL name
 	// in the .def file. This will define that
 	// name as a macro on its own too

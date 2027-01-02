@@ -116,6 +116,7 @@ JTFRAME_OSD_LOAD         | MiST(er)| load option shown on OSD (off by default on
 JTFRAME_OSD_NOCREDITS    |         | No credits option on OSD
 JTFRAME_OSD_NOLOGO       |         | Disables the JT logo as OSD background
 JTFRAME_OSD_TEST         |         | Test option on OSD
+JTFRAME_OSD_QSOUND       |         | QSound output on bits 15:14. Pocket saves the Dock setting and selects headphones in handheld mode.
 JTFRAME_OSD_VOL          |         | Show FX volume control on OSD
 JTFRAME_OSDCOLOR         |         | Sets the OSD colour. Use 0x30 for red.
 JTFRAME_PADDLE           |         | Enables paddle inputs to the game module
@@ -187,7 +188,8 @@ JTFRAME_SDRAM_BWAIT      |         | Adds a wait cycle in the SDRAM
 JTFRAME_SDRAM_CHECK      |         | Double check SDRAM data through modules (slow)
 JTFRAME_SDRAM_DEBUG      |         | Outputs debug messages for SDRAM during simulation
 JTFRAME_SDRAM_CACHE      |         | Automatically defined when `sdram.cache-lanes` is used in `mem.yaml`; selects the cache-lane SDRAM controller path
-JTFRAME_SDRAM_LARGE      | MiSTer  | Enables 64MB access to SDRAM modules
+JTFRAME_SDRAM_CONTROLLER | Target  | Module name for the four-bank controller. Defaults to `jtframe_sdram64`. Cache lanes use the separate burst controller.
+JTFRAME_SDRAM_LARGE      | MiSTer, Game Bub | Enables four logical banks of 16 MiB each (64 MiB total)
 JTFRAME_SDRAM_MUXLATCH   |         | Extra latch for SDRAM mux for <64MHz operation
 JTFRAME_SDRAM_NO_DWNRFSH |         | No refresh during download (non-interleaved SDRAM controller)
 JTFRAME_SDRAM_REPACK     |         | Extra latch stage at SDRAM mux output
@@ -289,14 +291,13 @@ MiSTer quick builds that omit HDMI (`-mrq`, `-qq`, and credits builds) remove
 Standalone `-q` retains HDMI and keeps regression support. Use
 `jtcore <core> -mr -u JTFRAME_REGRESSION` to disable it in a full-HDMI build;
 the usual presence semantics apply, so `JTFRAME_REGRESSION=0` is still enabled.
-Exact capture is unavailable for CRT480I and interlaced builds. Native vertical
+Exact capture is unavailable for interlaced builds. Native vertical
 capture requires the existing Video Rotate screen option to be off; rotated,
 scan line, forced scan doubler and gamma modes are rejected at runtime.
 
-The capture writer uses the core's video DDR port, so MiSTer builds also remove
-`JTFRAME_REGRESSION` from cores that use DDR continuously for video: a
-`JTFRAME_LF_BUFFER` kept in DDR (vertical cores move it to BRAM) or
-`JTFRAME_MR_GAME_DDR`.
+The capture writer uses the core's video DDR port. Cores that use DDR
+continuously for video, with a `JTFRAME_LF_BUFFER` kept in DDR or
+`JTFRAME_MR_GAME_DDR`, share it through `jtframe_mister_ddrshare`.
 
 ### JTFRAME_REMOTE
 

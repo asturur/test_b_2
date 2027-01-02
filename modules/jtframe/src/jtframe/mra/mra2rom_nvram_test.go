@@ -16,11 +16,16 @@ func TestMra2romSavesROMAndNVRAMDefaults(t *testing.T) {
 	root := xmlnode.MakeNode("misterromdescription")
 	root.AddNode("setname", "defaults")
 	root.AddNode("rom").AddAttr("index", "0").AddNode("part", "01 02 03")
+	root.AddNode("rom").AddAttr("index", "1").AddNode("part", "05 80")
+	root.AddNode("switches").AddAttr("default", "8f")
 	root.AddNode("rom").AddAttr("index", "2").AddNode("part", "ab cd")
 	if e := Mra2rom(&root, true, t.TempDir(), false); e != nil {
 		t.Fatal(e)
 	}
-	for name, want := range map[string][]byte{"defaults.rom": {1, 2, 3}, "DEFAULTS.RAM": {0xab, 0xcd}} {
+	for name, want := range map[string][]byte{
+		"defaults.rom": {1, 2, 3}, "DEFAULTS.RAM": {0xab, 0xcd},
+		"defaults.mod": {5, 0x80}, "defaults.dip": []byte("8f"),
+	} {
 		got, e := os.ReadFile(filepath.Join(dir, "rom", name))
 		if e != nil || !bytes.Equal(got, want) {
 			t.Fatalf("%s got% x err%v", name, got, e)

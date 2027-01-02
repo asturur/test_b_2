@@ -14,6 +14,8 @@ import (
 )
 
 type Args struct {
+	Add     []string
+	Discard []string
 	Core    string
 	Target  string
 	Verbose bool
@@ -307,7 +309,7 @@ type SDRAMCfg struct {
 	Burst       string           `yaml:"burst"`
 	Big_endian  bool             `yaml:"big_endian"`
 	Cache_lanes []SDRAMCacheLine `yaml:"cache-lanes"`
-	Tag_ram     bool             `yaml:"-"`
+	Tag_ram     bool             `yaml:"tag_ram"`
 }
 
 type SDRAMBank struct {
