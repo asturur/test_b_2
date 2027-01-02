@@ -101,16 +101,23 @@ jtframe mra rungun --setname rungun --skipPocket
 Standard is the default and uses the board's existing 720×480 HDMI timing.
 Cores with a qualified source raster also offer **HDMI Timing → Native**.
 Native matches the core's frame cadence using its full raster, including
-blanking. The line buffers read two HDMI lines per source line.
+blanking. Native scanout uses two HDMI lines per source line.
 
 Define `JTFRAME_HTOTAL` and `JTFRAME_VTOTAL` in the core configuration for a
 fixed source raster. JTFRAME reuses its resolved master clock and pixel
 divider. It uses the stock HDMI clock when it matches the source line rate
 exactly. Otherwise, it derives a valid pixel/serializer clock pair for the
 Native MMCM. Double Dragon uses the stock clock with an 865×544 raster, while
-CPS2 uses the Native MMCM with an 864×524 raster.
+CPS2 uses the Native MMCM with an 864×524 raster. SHOUSE has a 384×264
+source raster and generates 864×528 HDMI.
 
-Native uses the framebuffer when the scaling window cannot sustain two
+On Rev 4 BRAM builds, the [native reader](framework/verilog/handheld/gamebub_hdmi_lines.sv)
+keeps 64 completion tags. It sends the actual write page with the first
+completed row and reads pixels directly from that page for the whole scan.
+Frame and row tags reject stale data. SRAM writes pass through a queue, so
+SRAM builds retain the separate 64-line pixel buffer.
+
+Native displays the last completed frame when the scaling window cannot sustain two
 output lines per source line, such as CPS Integer at 1×, or while the line
 buffer acquires phase. Cores with no fixed raster, unsupported timing or a
 command-line clock override offer Standard only. Run and Gun has a
@@ -187,28 +194,79 @@ to leave room for game memory. The other cores use RGB444.
 
 ## Display scaling
 
-The **Scaling** setting applies to the game image on both the built-in LCD
-and 720×480 HDMI. A change takes effect during vertical blanking. The
+The **Scaling** setting applies to the unrotated LCD image and to
+720×480 HDMI. A change takes effect during vertical blanking. The
 overlay retains its own scaling. The menu uses bit 0 of host register
 `0x00001004`, described in `settings.json`.
 
-- **AR Corrected** (default, 0) fits the aspect ratio given by
-  `JTFRAME_ARX` and `JTFRAME_ARY` inside 720×480. For example, 4:3 fills
-  640×480 and 5:4 fills 600×480. Sampling uses nearest neighbour.
+- **AR Corrected** (default, 0) repeats each source row twice and
+  interpolates along X on Rev 4 BRAM builds. Width is the nearest integer
+  to the doubled height times `JTFRAME_ARX / JTFRAME_ARY`. If this would
+  exceed 720×480, fit the declared aspect within the viewport and use
+  nearest rows. SRAM retains the original full-height nearest scaling.
 - **Integer** (1) doubles both dimensions when the entire image fits.
   Otherwise it displays the source at 1×. Both modes center the image.
 
-| Core | Framebuffer | AR Corrected (4:3) | Integer |
+| Core | Framebuffer | AR Corrected (BRAM) | Integer |
 | --- | --- | --- | --- |
-| GNG | 256×224 | 640×480 | 512×448 |
+| GNG | 256×224 | 597×448 | 512×448 |
+| SHOUSE | 288×224 | 560×448 | 576×448 |
 | DD | 256×240 | 640×480 | 512×480 |
-| CPS1 | 384×224 | 640×480 | 384×224 |
+| CPS1 / CPS2 | 384×224 | 597×448 | 384×224 |
 
 The source size comes from `JTFRAME_WIDTH` and `JTFRAME_HEIGHT`.
 With `GAMEBUB_WIDE` the adapter stores 360 samples per line, so the
 scaler uses 360 for the framebuffer stride. The Rev 4 LCD uses the
 panel offset to locate its 720 visible columns within the 800-column raster.
 The two modes share the selected framebuffer and require no extra frame.
+
+### LCD rotation
+
+On Rev 4, cores with `JTFRAME_VERTICAL` and BRAM display framebuffers
+offer **LCD rotation**. With the handheld in landscape orientation,
+choose **CW** or **CCW** to turn the game a quarter turn. Select **Off**
+for horizontal games on the same core. The menu stays upright. Both HDMI
+modes ignore the setting. Controls and SPI screenshots keep their original
+orientation. Existing ROMs need no additional files.
+
+The host writes bits 1:0 at `0x0000100C` (setting ID 2). Off (1) is the
+default, CW is 2 and CCW is 3. Value 0 is reserved and acts as Off.
+Rotation takes effect during vertical blanking. CW and CCW always use
+all 480 lines and bilinear interpolation on both axes. The image is
+centered using the inverted aspect ratio. Switching back to Off restores
+the selected **Scaling** mode.
+
+| Core | Stored | Rotated LCD | Left X |
+| --- | --- | --- | --- |
+| 1942 | 256×224 | 384×480 | 180 |
+| SHOUSE | 288×224 | 384×480 | 180 |
+| KTiger | 320×240 | 360×480 | 192 |
+| CPS2 | 384×224 | 360×480 | 192 |
+| System 1 | 512×224 | 360×480 | 192 |
+
+### Shared BRAM pages
+
+[Framebuffer.scala](framework/src/main/scala/platform/handheld/Framebuffer.scala)
+uses two frame-sized banks on Rev 4. Each pixel has linear address
+`y * width + x` in bank `page XOR x[0] XOR y[0]`. Both logical frames stay
+intact. Adjacent columns and adjacent rows always land in opposite banks.
+SPI addresses stay linear. A game write takes priority over an SPI read of
+the same bank and the host waits until the read completes.
+
+In landscape, one clock requests a left/right pair. In portrait, each
+request fetches a pair from adjacent source rows. CW starts at the last
+row and traverses X forward. CCW starts at the first row and traverses X
+backward. Retaining the preceding distinct pair supplies the other two
+samples for interpolation. At 512→480, the leading index skips every
+sixteenth sample. The LCD back porch supplies those 32 extra pairs
+(96 bytes for RGB444) in the appropriate direction.
+
+[GameBubBilinear.scala](framework/src/main/scala/platform/handheld/GameBubBilinear.scala)
+maps pixel centers to clamped source coordinates with nine fractional bits.
+It expands the samples to RGB888, interpolates along X and Y, and rounds
+once before darkening and overlay composition. The two registered mixer
+stages extend prefetch by two pixel clocks for filtered modes. No extra line or frame
+buffer is needed.
 
 ## Line framebuffer
 
@@ -475,8 +533,31 @@ iverilog -g2012 -DSYNTHESIS -s scaler_tb -o /tmp/gamebub-scaler.vvp \
 vvp /tmp/gamebub-scaler.vvp
 ```
 
-Set `-Pscaler_tb.LATENCY=4` for SRAM. Override `WIDTH`, `HEIGHT`, `ARX`
-and `ARY` the same way for other source sizes and aspect ratios.
+The test advances one physical pixel per clock, including porches, and
+checks the visible window and prefetch coordinates. Set
+`-Pscaler_tb.ROTATION=0` for horizontal-only BRAM cores. For SRAM use
+`-Pscaler_tb.BANKED=0 -Pscaler_tb.LATENCY=4`. Override `WIDTH`,
+`HEIGHT`, `ARX` and `ARY` the same way for other source sizes and aspect ratios.
+
+For CPS2, use Verilator to exercise the generated BRAM pages, RGB mixer,
+SPI screenshot reads and native HDMI coordinates. Set `XPM` to Vivado's
+`data/ip/xpm/xpm_cdc/hdl/xpm_cdc.sv`. The two vendor defines below
+omit assertions and global reset simulation. The test writes both pages,
+reads them back while writing the opposite page, and checks displayed
+colors against exact integer arithmetic with a tolerance of one RGB level.
+
+```sh
+verilator --binary --timing -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC -DSYNTHESIS \
+    -DTEST_BRAM -DTEST_HDMI_LINE_BUFFER -DOBSOLETE -DONESPIN --top-module scaler_tb \
+    --Mdir /tmp/gamebub-bram "$XPM" "$GEN"/XpmCdcSingle.sv "$GEN"/GameBubScaler.sv \
+    "$GEN"/GameBubBilinear.sv "$GEN"/Framebuffer.sv "$GEN"/memories_sram_*.sv \
+    modules/jtframe/target/gamebub/ver/scaler_tb.sv
+/tmp/gamebub-bram/Vscaler_tb
+```
+
+Add `"$GEN"/extras_32x24.sv` for a 512-pixel RGB444 portrait build.
+Use `-DTEST_HDMI_LINE_BUFFER` only if the generated scaler has the
+`io_lineBufferCompatible` output. Constant outputs may be removed.
 
 After generating GNG, run the target test from the repository root with
 Icarus Verilog installed.

@@ -226,6 +226,8 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
     aspectX: Int,
     aspectY: Int,
     integerRequested: Bool,
+    lcdRotationRequested: UInt,
+    verticalGames: Boolean,
     hdmiNativeRequested: Bool,
     hdmiNativeHTotal: Int,
     hdmiNativeVTotal: Int,
@@ -248,6 +250,8 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
         video.aspectX,
         video.aspectY,
         video.integerScale,
+        video.lcdRotation,
+        video.verticalGames,
         video.hdmiNative,
         video.hdmiNativeHTotal,
         video.hdmiNativeVTotal,
@@ -599,9 +603,12 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
   val hdmiActive = controlDock.docked && !controlDock.useInternalScreen
   io.hdmiEnable := hdmiActive
 
+  val lcdWidth = revision.displayWidth.min(720)
+  val sharedPages = !framebufferInSram && revision.displayRotate && lcdWidth == 720
+  val allowRotation = verticalGames && sharedPages
   val framebuffer = Module(new Framebuffer(
     videoWidth, videoHeight, videoColorDepthR + videoColorDepthG + videoColorDepthB,
-    external = framebufferInSram,
+    external = framebufferInSram, banked = sharedPages, allowRotation = allowRotation,
   ))
   val regLastFrameComplete = RegInit(0.U(1.W))
   framebuffer.io.av := io.clock_av
@@ -631,7 +638,7 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
   val displayReadingFrame = Wire(UInt(1.W))
   val hdmiLines = Option.when(hdmiNativeHTotal != 858 || hdmiNativeVTotal != 525) {
     val lines = Module(new GameBubHdmiLines(
-      videoWidth, videoHeight, videoColorDepthR + videoColorDepthG + videoColorDepthB
+      videoWidth, videoHeight, videoColorDepthR + videoColorDepthG + videoColorDepthB, sharedPages
     ))
     lines.io.src_clk := clock
     lines.io.src_reset := reset.asBool
@@ -662,7 +669,7 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
     // Apply core video filter
     val hdmiVideoRead = WireDefault(framebufferRead)
     videoFilterIn := hdmiVideoRead
-    val framebufferColor = videoFilterOut
+    val framebufferColor = WireDefault(videoFilterOut)
     videoFilterReset := reset_av
 
     // Similar for overlay framebuffer.
@@ -731,13 +738,13 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
     val hdmiEnable = XpmCdcSingle(clock, hdmiActive)
     // Rev 4 has an 800-column raster but only 720 columns are visible.
     // Apply the panel offset to that viewport, before fitting the game.
-    val lcdWidth = revision.displayWidth.min(720)
     val lcdLeft = (revision.displayWidth - lcdWidth) / 2 + revision.displayOffsetX
     val scaler = Module(new GameBubScaler(
       videoWidth, videoHeight, aspectX, aspectY,
       lcdWidth, revision.displayHeight, lcdLeft, revision.displayRotate,
-      framebuffer.latency + videoFilterLatency
+      framebuffer.latency + videoFilterLatency, sharedPages, allowRotation
     ))
+    scaler.io.rotation := (if (allowRotation) XpmCdcHandshake.continuous(clock, lcdRotationRequested) else 0.U)
     scaler.io.integer := XpmCdcSingle(clock, integerRequested)
     scaler.io.hdmi := hdmiEnable
     scaler.io.x := videoX
@@ -745,19 +752,44 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
     val hdmiFramePulse = io.hdmiCy === (hdmiFrameHeight - 1.U)
     scaler.io.vblank := Mux(hdmiEnable, hdmiFramePulse, dpiDriverIo.signals.vsync)
     framebufferReadAddress := scaler.io.address
+    framebuffer.io.displayX := scaler.io.sourceX
+    framebuffer.io.displayY := scaler.io.sourceY
+    framebuffer.io.portrait := scaler.io.portrait
+    framebuffer.io.reverse := scaler.io.reverse
+    framebuffer.io.prefill := scaler.io.prefill
+    framebuffer.io.fractionX := scaler.io.fractionX
+    val pixelValid = WireDefault(true.B)
+    if (sharedPages) {
+      require(videoColorDepthR == videoColorDepthG && videoColorDepthG == videoColorDepthB)
+      val mixer = Module(new GameBubBilinear(videoColorDepthR, framebuffer.latency))
+      val samples = VecInit(framebuffer.io.pixel +: framebuffer.io.neighbors.toSeq)
+      mixer.io.pixels := Mux(pixelValid, samples, 0.U.asTypeOf(samples))
+      mixer.io.fractionX := scaler.io.fractionX
+      mixer.io.fractionY := scaler.io.fractionY
+      when (scaler.io.bilinear) {
+        framebufferColor := ShiftRegister(mixer.io.color, videoFilterLatency)
+      }
+    }
     val lineBufferActive = hdmiEnable && io.hdmiNativeActive && scaler.io.lineBufferCompatible
     // Keep Native HDMI timing in Integer 1× and use the fully buffered image.
     // The framebuffer also supplies the picture while the line reader locks.
     val streaming = lineBufferActive && hdmiLines.map(_.io.frame_ready).getOrElse(false.B)
-    framebuffer.io.displayRead := scaler.io.read && !streaming
+    framebuffer.io.displayRead := scaler.io.read && (sharedPages.B || !streaming)
     hdmiLines.foreach { lines =>
       lines.io.native_active := lineBufferActive
       lines.io.read_enable := scaler.io.read
       lines.io.read_x := scaler.io.sourceX
       lines.io.read_y := scaler.io.sourceY
-      val pixel = ShiftRegister(lines.io.pixel, framebuffer.latency - 1)
-      when (streaming) {
-        hdmiVideoRead := pixel.asTypeOf(framebufferRead)
+      if (sharedPages) {
+        val valid = ShiftRegister(lines.io.valid, framebuffer.latency - 1)
+        when (streaming) {
+          framebuffer.io.displayPage := lines.io.page.asUInt
+          pixelValid := valid
+          when (!valid) { hdmiVideoRead := 0.U.asTypeOf(framebufferRead) }
+        }
+      } else {
+        val pixel = ShiftRegister(lines.io.pixel, framebuffer.latency - 1)
+        when (streaming) { hdmiVideoRead := pixel.asTypeOf(framebufferRead) }
       }
     }
     framebufferInBounds := scaler.io.visible
@@ -956,17 +988,18 @@ class HandheldTop[T <: Core](coreFactory: () => T, revision: Revision) extends M
       regDropFrame := frameConflict
     }
 
-    val address = (framebufferY * videoWidth.U(10.W)) + framebufferX
     val data = Wire(ColorRGB(videoColorDepthR, videoColorDepthG, videoColorDepthB))
     data.r := coreVideo.dataR
     data.g := coreVideo.dataG
     data.b := coreVideo.dataB
     framebuffer.io.write := coreVideo.dataEnable && !dropFrame
     framebuffer.io.writePage := framebufferWriteIndex
-    framebuffer.io.writeAddress := address
+    framebuffer.io.writeX := framebufferX
+    framebuffer.io.writeY := framebufferY
     framebuffer.io.writePixel := data.asUInt
     hdmiLines.foreach { lines =>
-      lines.io.src_write := coreVideo.dataEnable && !coreVideo.hblank
+      lines.io.src_page := framebufferWriteIndex.asBool
+      lines.io.src_write := coreVideo.dataEnable && !coreVideo.hblank && (!sharedPages.B || !dropFrame)
       lines.io.src_x := framebufferX
       lines.io.src_y := framebufferY
       lines.io.src_pixel := data.asUInt

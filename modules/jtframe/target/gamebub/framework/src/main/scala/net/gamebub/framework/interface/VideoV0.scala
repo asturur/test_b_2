@@ -21,10 +21,12 @@ class VideoV0(
   val framebufferInSram: Boolean = false,
   val aspectX: Int = 4,
   val aspectY: Int = 3,
+  val verticalGames: Boolean = false,
   val hdmiNativeHTotal: Int = 858,
   val hdmiNativeVTotal: Int = 525,
 ) extends Bundle {
   val integerScale = Output(Bool())
+  val lcdRotation = Output(UInt(2.W))
   val hdmiNative = Output(Bool())
   val data = Output(ColorRGB.apply(colorDepthR, colorDepthG, colorDepthB))
   val dataEnable = Output(Bool())

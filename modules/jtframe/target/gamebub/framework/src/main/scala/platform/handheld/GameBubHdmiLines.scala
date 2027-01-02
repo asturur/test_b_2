@@ -5,8 +5,9 @@ import chisel3._
 import chisel3.experimental.IntParam
 import chisel3.util.log2Ceil
 
-class GameBubHdmiLines(width: Int, height: Int, bits: Int) extends BlackBox(Map(
-  "WIDTH" -> IntParam(width), "HEIGHT" -> IntParam(height), "BITS" -> IntParam(bits)
+class GameBubHdmiLines(width: Int, height: Int, bits: Int, shared: Boolean) extends BlackBox(Map(
+  "WIDTH" -> IntParam(width), "HEIGHT" -> IntParam(height), "BITS" -> IntParam(bits),
+  "SHARED" -> IntParam(if (shared) 1 else 0)
 )) {
   override def desiredName = "gamebub_hdmi_lines"
 
@@ -17,6 +18,7 @@ class GameBubHdmiLines(width: Int, height: Int, bits: Int) extends BlackBox(Map(
     val src_write = Input(Bool())
     val src_x = Input(UInt(log2Ceil(width).W))
     val src_y = Input(UInt(log2Ceil(height).W))
+    val src_page = Input(Bool())
     val src_pixel = Input(UInt(bits.W))
     val dst_clk = Input(Clock())
     val dst_reset = Input(Bool())
@@ -27,6 +29,8 @@ class GameBubHdmiLines(width: Int, height: Int, bits: Int) extends BlackBox(Map(
     val read_enable = Input(Bool())
     val read_x = Input(UInt(log2Ceil(width).W))
     val read_y = Input(UInt(log2Ceil(height).W))
+    val page = Output(Bool())
+    val valid = Output(Bool())
     val pixel = Output(UInt(bits.W))
     val v_adjust = Output(UInt(2.W))
     val frame_ready = Output(Bool())

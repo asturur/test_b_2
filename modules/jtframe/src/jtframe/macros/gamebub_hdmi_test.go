@@ -22,6 +22,7 @@ func TestGameBubExactHDMIProfiles(t *testing.T) {
 		{name: "GNG", clock: 48_000_000, sourceH: "384", sourceV: "262", div: "8", hdmiH: "865", hdmiV: "524"},
 		{name: "CPS", clock: 96_022_727, sourceH: "512", sourceV: "262", div: "12", hdmiH: "864", hdmiV: "524", serialDiv: "8", mult: "11.250", audioStep: "59638"},
 		{name: "Bomb Jack", clock: 48_379_630, sourceH: "384", sourceV: "264", div: "8", hdmiH: "864", hdmiV: "528", serialDiv: "6"},
+		{name: "SHOUSE", clock: 49_147_727, sourceH: "384", sourceV: "264", div: "8", hdmiH: "864", hdmiV: "528", serialDiv: "6"},
 		{name: "FairyLand Story", clock: 49_147_727, sourceH: "384", sourceV: "272", div: "8", hdmiH: "864", hdmiV: "544", serialDiv: "6"},
 		{name: "OutRun", clock: 50_347_222, sourceH: "400", sourceV: "262", div: "8", hdmiH: "860", hdmiV: "524", serialDiv: "6"},
 		{name: "Rastan", clock: 53_365_385, sourceH: "424", sourceV: "263", div: "8", hdmiH: "901", hdmiV: "526", serialDiv: "8"},

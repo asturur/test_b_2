@@ -4,6 +4,7 @@ module gamebub_hdmi_lines #(
     parameter integer WIDTH = 256,
     parameter integer HEIGHT = 224,
     parameter integer BITS = 12,
+    parameter integer SHARED = 0,
     parameter integer X_BITS = $clog2(WIDTH),
     parameter integer Y_BITS = $clog2(HEIGHT)
 ) (
@@ -11,12 +12,14 @@ module gamebub_hdmi_lines #(
     input  wire [X_BITS-1:0]   src_x,
     input  wire [Y_BITS-1:0]   src_y,
     input  wire [BITS-1:0]     src_pixel,
+    input  wire                src_page,
     input  wire                dst_clk, dst_reset, native_active,
     input  wire [9:0]          hdmi_x, hdmi_y, frame_height,
     input  wire                read_enable,
     input  wire [X_BITS-1:0]   read_x,
     input  wire [Y_BITS-1:0]   read_y,
     output wire [BITS-1:0]     pixel,
+    output wire                page, valid,
     output reg  [1:0]          v_adjust,
     output reg                 frame_ready
 );
@@ -25,12 +28,11 @@ module gamebub_hdmi_lines #(
     localparam integer SEQ_BITS = 12;
     localparam integer FRAME_BITS = 4;
     localparam integer TAG_BITS = FRAME_BITS + Y_BITS;
-    localparam integer MAIL_BITS = FRAME_BITS + SEQ_BITS;
+    localparam integer MAIL_BITS = 1 + FRAME_BITS + SEQ_BITS;
     localparam integer ROW_COUNT_BITS = $clog2(HEIGHT + 1);
 
     // Pack separately clocked RAM ports. A slot is published only after the
     // last pixel has been written. The tag also rejects a short source frame.
-    (* ram_style = "block" *) reg [BITS-1:0] line_pixels [0:(SLOTS << X_BITS)-1];
     (* ram_style = "block" *) reg [TAG_BITS-1:0] line_tags [0:SLOTS-1];
     reg [SEQ_BITS-1:0] write_seq;
     reg [FRAME_BITS-1:0] write_frame;
@@ -46,7 +48,6 @@ module gamebub_hdmi_lines #(
     wire commit_line = write_pixel && src_x == X_BITS'(WIDTH-1);
 
     always @(posedge src_clk) begin
-        if (write_pixel) line_pixels[{write_slot,src_x}] <= src_pixel;
         if (commit_line) line_tags[write_slot] <= {write_frame,src_y};
         if (src_reset) begin
             write_seq <= 0;
@@ -70,7 +71,7 @@ module gamebub_hdmi_lines #(
             if (send_frame) begin
                 if (ack_frame) send_frame <= 0;
             end else if (!ack_frame && commit_line && src_y == 0) begin
-                frame_mail <= {write_frame,write_seq};
+                frame_mail <= {src_page,write_frame,write_seq};
                 send_frame <= 1;
             end
         end
@@ -158,16 +159,29 @@ module gamebub_hdmi_lines #(
     // Leave two slots of margin for the in-flight write and CDC delay.
     wire can_read = !dst_reset && native_active && frame_ready && read_enable &&
                     age != 0 && age < SEQ_BITS'(SLOTS-1);
-    reg [BITS-1:0] pixel_q;
     reg [TAG_BITS-1:0] read_tag, expected_tag;
     reg read_valid;
     always @(posedge dst_clk) begin
         read_valid <= can_read;
         if (can_read) begin
-            pixel_q <= line_pixels[{read_slot,read_x}];
             read_tag <= line_tags[read_slot];
-            expected_tag <= {display_frame[MAIL_BITS-1:SEQ_BITS],read_y};
+            expected_tag <= {display_frame[MAIL_BITS-2:SEQ_BITS],read_y};
         end
     end
-    assign pixel = read_valid && read_tag == expected_tag ? pixel_q : {BITS{1'b0}};
+    // Track the actual write page, even while screenshot lock holds the
+    // page handoff. The writer may finish before the last HDMI read.
+    assign page = display_frame[MAIL_BITS-1];
+    assign valid = read_valid && read_tag == expected_tag;
+    generate if (SHARED != 0) begin : shared_pages
+        assign pixel = {BITS{1'b0}};
+    end else begin : dedicated_lines
+        // External SRAM writes are queued, so retain the independent copy.
+        (* ram_style = "block" *) reg [BITS-1:0] line_pixels [0:(SLOTS << X_BITS)-1];
+        reg [BITS-1:0] pixel_q;
+        always @(posedge src_clk)
+            if (write_pixel) line_pixels[{write_slot,src_x}] <= src_pixel;
+        always @(posedge dst_clk)
+            if (can_read) pixel_q <= line_pixels[{read_slot,read_x}];
+        assign pixel = valid ? pixel_q : {BITS{1'b0}};
+    end endgenerate
 endmodule

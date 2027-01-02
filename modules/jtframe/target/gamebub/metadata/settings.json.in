@@ -21,6 +21,18 @@
         { "label": "Standard", "value": 0 },
         { "label": "Native (Exact Raster)", "value": 1 }
       ]
+    }{{end}}{{if .LCDRotation}},
+    {
+      "id": 2,
+      "label": "LCD rotation",
+      "type": "list",
+      "address": "0x0000100C",
+      "default": 1,
+      "items": [
+        { "label": "Off", "value": 1 },
+        { "label": "CW", "value": 2 },
+        { "label": "CCW", "value": 3 }
+      ]
     }{{end}}
   ]
 }

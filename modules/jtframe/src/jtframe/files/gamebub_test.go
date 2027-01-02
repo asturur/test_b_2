@@ -4,6 +4,7 @@ package files
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -169,6 +170,62 @@ func TestGamebubLocalIncludes(t *testing.T) {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("iverilog: %v\n%s", err, out)
 		}
+	}
+}
+
+func TestGamebubRotationSettings(t *testing.T) {
+	t.Cleanup(macros.Backup())
+	t.Setenv("JTFRAME_SOURCE_COMMIT", "0123abcd")
+	for _, tc := range []struct {
+		core, flags string
+		wantIDs     []int
+	}{
+		{"1942", "", []int{0, 2}},
+		{"cps2", "", []int{0, 1, 2}},
+		{"shouse", "", []int{0, 1, 2}},
+		{"gng", "", []int{0, 1}},
+		{"1942", "GAMEBUB_FB_SRAM", []int{0}},
+	} {
+		t.Run(tc.core+tc.flags, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			fl := file_list{args: Args{Corename: tc.core, Target: "gamebub", Format: "syn", AddMacro: tc.flags}}
+			if err := fl.prepare_macros(); err != nil {
+				t.Fatal(err)
+			}
+			if err := writeGamebubMetadata(tc.core); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile("metadata/settings.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var menu struct {
+				Settings []struct {
+					ID, Default int
+					Address     string
+					Items       []struct{ Value int }
+				}
+			}
+			if err := json.Unmarshal(data, &menu); err != nil {
+				t.Fatal(err)
+			}
+			var ids []int
+			for _, s := range menu.Settings {
+				ids = append(ids, s.ID)
+				if s.ID == 2 {
+					var values []int
+					for _, item := range s.Items {
+						values = append(values, item.Value)
+					}
+					if s.Address != "0x0000100C" || s.Default != 1 || !slices.Equal(values, []int{1, 2, 3}) {
+						t.Errorf("unexpected LCD rotation setting: %+v", s)
+					}
+				}
+			}
+			if !slices.Equal(ids, tc.wantIDs) {
+				t.Errorf("settings %v, want %v", ids, tc.wantIDs)
+			}
+		})
 	}
 }
 

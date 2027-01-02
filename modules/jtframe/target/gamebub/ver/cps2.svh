@@ -72,6 +72,7 @@ initial begin
     reset = 0;
     wait(!dut.init);
     if (modes != 2 || refreshes < 8) $fatal(1,"SDRAM initialization");
+    check_lcd_rotation();
     access_mem(1,CMD+4,0);
     command('h300,0);
     // Header entries are little-endian starts in KiB, excluding the header.

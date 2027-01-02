@@ -14,18 +14,34 @@ module gamebub_hdmi_lines_tb;
     wire [7:0] pixel;
     wire [1:0] v_adjust;
     wire frame_ready;
+    reg src_page=0;
+    wire shared_ready, shared_valid, shared_page, line_valid;
+    wire [1:0] shared_adjust;
 
     gamebub_hdmi_lines #(.WIDTH(8), .HEIGHT(4), .BITS(8)) dut(
         .src_clk(src_clk), .src_reset(src_reset), .src_vblank(src_vblank),
-        .src_write(src_write), .src_x(src_x), .src_y(src_y), .src_pixel(src_pixel),
+        .src_write(src_write), .src_page(src_page), .src_x(src_x), .src_y(src_y), .src_pixel(src_pixel),
         .dst_clk(dst_clk), .dst_reset(dst_reset), .native_active(native_active),
         .hdmi_x(hdmi_x), .hdmi_y(hdmi_y), .frame_height(10'd40),
         .read_enable(read_enable), .read_x(read_x), .read_y(read_y),
-        .pixel(pixel), .v_adjust(v_adjust), .frame_ready(frame_ready)
+        .pixel(pixel), .valid(line_valid), .page(), .v_adjust(v_adjust), .frame_ready(frame_ready)
     );
 
+    // The BRAM reader carries a page reference instead of copying pixels.
+    // Its guard, lock and phase outputs must track the dedicated SRAM reader.
+    gamebub_hdmi_lines #(.WIDTH(8), .HEIGHT(4), .BITS(8), .SHARED(1)) shared(
+        .frame_height(10'd40), .pixel(), .page(shared_page), .valid(shared_valid),
+        .v_adjust(shared_adjust), .frame_ready(shared_ready), .*
+    );
+
+    always @(negedge dst_clk) if (!dst_reset) begin
+        if (shared_valid!==line_valid || shared_ready!==frame_ready ||
+            shared_adjust!==v_adjust || shared.raster_fixed!==dut.raster_fixed)
+            $fatal(1,"Shared and dedicated HDMI readers disagree");
+    end
+
     task start_frame;
-        @(negedge src_clk); src_vblank = 1;
+        @(negedge src_clk); src_vblank = 1; src_page = !src_page;
         repeat (8) @(negedge src_clk);
         src_vblank = 0;
     endtask
@@ -49,6 +65,8 @@ module gamebub_hdmi_lines_tb;
         @(negedge dst_clk);
         hdmi_y = 0;
         hdmi_x = 1;
+        if (shared_ready && shared_page!==src_page)
+            $fatal(1,"Native scanout selected the wrong framebuffer page");
     endtask
 
     task check_pixel(input integer row, input integer col, input integer value);
@@ -69,7 +87,11 @@ module gamebub_hdmi_lines_tb;
         write_row(0, 40);
         latch_frame();
         if (!frame_ready || v_adjust != 0) $fatal(1, "on-phase capture failed");
+        // Change the write page after line zero. Reads keep the latched page.
+        src_page = !src_page;
         check_pixel(0, 5, 45);
+        if (shared_page===src_page) $fatal(1,"Live page followed the writer");
+        src_page = !src_page;
         check_pixel(1, 5, 0);
         write_row(1, 70);
         repeat (12) @(negedge dst_clk);

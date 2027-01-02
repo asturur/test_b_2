@@ -83,6 +83,20 @@ task automatic command(input [15:0] op, input bit expect_error);
     if (ok || err) $fatal(1,"Command acknowledgement stuck");
 endtask
 
+task automatic check_lcd_rotation;
+    access_mem(0,32'h100c,1);
+    access_mem(1,32'h1004,1);
+    for (integer mode=3; mode>=0; mode=mode-1) begin
+        access_mem(1,32'h100c,32'hfffffffc | mode);
+        access_mem(0,32'h100c,mode);
+        if (dut.video_lcdRotation !== mode[1:0]) $fatal(1,"LCD rotation %d",mode);
+        access_mem(0,32'h1004,1);
+        access_mem(0,32'h1008,0);
+    end
+    access_mem(1,32'h100c,1);
+    access_mem(1,32'h1004,0);
+endtask
+
 `ifdef CPS2
 `include "cps2.svh"
 `else
