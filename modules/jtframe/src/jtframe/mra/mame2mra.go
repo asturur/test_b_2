@@ -182,7 +182,11 @@ func parse_args(args *Args) {
 }
 
 func dump_verilog_header(corename string, hdr HeaderCfg) error {
-	bb, e := hdr.MakeVerilog(corename)
+	game, e := common.GameModule(corename)
+	if e != nil {
+		return e
+	}
+	bb, e := hdr.MakeVerilog(game)
 	if e != nil {
 		return e
 	}
@@ -191,5 +195,8 @@ func dump_verilog_header(corename string, hdr HeaderCfg) error {
 	}
 	fname := "jt" + corename + "_header.v"
 	fname = common.CorePath(corename, "hdl", fname)
+	if e := os.MkdirAll(filepath.Dir(fname), 0775); e != nil {
+		return e
+	}
 	return os.WriteFile(fname, bb, 0664)
 }

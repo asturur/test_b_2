@@ -22,7 +22,7 @@ if [ "${1:-}" = --debug ]; then
 fi
 
 if [ -z "$BETAKEY" ]; then
-    BETAKEY=`printf "%04X%04X" $RANDOM $RANDOM`
+    BETAKEY=$(head -c 32 /dev/urandom | xxd -p -c 64)
     echo "WARNING: remote compilation with no beta key. Assigning random one"
 fi
 
@@ -31,13 +31,14 @@ fi
 JTUTIL=$(mktemp -d)
 export JTUTIL
 trap 'rm -rf -- "$JTUTIL"' EXIT
-printf "%08x" 0x$BETAKEY | xxd -r -p > "$JTUTIL/beta.bin"
+printf "%s" "$BETAKEY" | xxd -r -p > "$JTUTIL/beta.bin"
 ls -l $JTUTIL/beta.bin
 
 
 if [ -e $CORES/$CORENAME/cfg/macros.def ]; then
     # Beta key is enabled for cores listed in beta.yaml
-    for TARGET in $*; do
+    FAILED=
+    for TARGET in "$@"; do
         config=$(jtframe cfgstr "$CORENAME" --target="$TARGET" --output bash)
         if grep -q '^export JTFRAME_SKIP=' <<< "$config"; then
             echo "Skipping $CORENAME for $TARGET because of JTFRAME_SKIP"
@@ -48,8 +49,23 @@ if [ -e $CORES/$CORENAME/cfg/macros.def ]; then
             mra_args=(--target "$TARGET")
         fi
         if [ "$TARGET" != pocket ]; then SKIPPOCKET=--skipPocket; else unset SKIPPOCKET; fi
-        jtframe mra $NODBG "${mra_args[@]}" --skipROM $SKIPPOCKET "$CORENAME"
+        STATUS=0
         echo "Compiling for $TARGET"
-        jtutil seed --max-trials "${JTFRAME_SEED_TRIALS:-8}" "$CORENAME" -"$TARGET" $NODBG --nolinter
+        jtframe mra $NODBG "${mra_args[@]}" --skipROM $SKIPPOCKET "$CORENAME" &&
+            jtutil seed --max-trials "${JTFRAME_SEED_TRIALS:-8}" "$CORENAME" -"$TARGET" $NODBG --nolinter || STATUS=$?
+        if [ "$STATUS" != 0 ]; then
+            echo "ERROR: $CORENAME failed for $TARGET"
+            FAILED="$FAILED $TARGET"
+            rm -rf "$JTROOT/release/$TARGET"
+        fi
+        "$JTFRAME/devops/save-reports.sh" "$CORENAME" "$TARGET" || echo "WARNING: Quartus reports not saved"
+        # Keep the DE25 build tree, including source-only builds without board inputs.
+        if [ "$TARGET" != de25 ]; then
+            rm -rf "$CORES/$CORENAME/$TARGET" "$CORES/$CORENAME/seed/$TARGET"
+        fi
     done
+    if [ -n "$FAILED" ]; then
+        echo "ERROR: $CORENAME failed for$FAILED"
+        exit 1
+    fi
 fi

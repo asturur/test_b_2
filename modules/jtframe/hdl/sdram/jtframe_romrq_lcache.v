@@ -11,7 +11,8 @@ module jtframe_romrq_lcache #(parameter
     DW       =  8,
     CACHE_SIZE=1024,
     BURSTLEN = 32,
-    TAG_RAM  =  0 // set to 1 to use synchronous block RAM for cache tags
+    TAG_RAM  =  0, // set to 1 to use synchronous block RAM for cache tags
+    LATCH    =  0
 )(
     input               rst,
     input               clk,
@@ -34,6 +35,7 @@ module jtframe_romrq_lcache #(parameter
 
 // byte buses address half as many SDRAM words, so they can span the whole bank
 localparam AWW           = DW==8 ? AW-1 : AW;
+localparam PIPE          = TAG_RAM && LATCH;
 localparam CACHE_AW      = $clog2(CACHE_SIZE);
 localparam LINE_AW       = BURSTLEN == 64 ? 2 : (BURSTLEN == 32 ? 1 : 0);
 localparam LINE_INDEX_AW = CACHE_AW-1-LINE_AW;
@@ -43,7 +45,7 @@ wire [SDRAMW-1:0] addr_word;
 wire [SDRAMW-1:0] line_addr;
 wire [LINE_INDEX_AW-1:0] line_index;
 wire [SDRAMW-CACHE_AW:0] tag;
-wire               hit, cache_data_match, fill_data_match;
+wire               miss, hit, cache_data_match, fill_data_match;
 wire               fill_write;
 wire               fill_done;
 wire               tag_hit, tag_data_ok;
@@ -59,7 +61,7 @@ reg [LINE_INDEX_AW-1:0] fill_line;
 reg [SDRAMW-CACHE_AW:0] fill_tag;
 reg [CACHE_LINES-1:0] valid;
 reg [63:0]        fill_data, nx_fill_data;
-wire [BURSTLEN-1:0] cache_data;
+wire [BURSTLEN-1:0] cache_data, read_data;
 wire [63:0]         pre_dout;
 wire [AW-1:0]       read_addr;
 
@@ -69,10 +71,11 @@ assign line_addr  = LINE_AW == 0 ? addr_word :
                                    {addr_word[SDRAMW-1:2],2'b0};
 assign line_index = addr_word[CACHE_AW-2:LINE_AW];
 assign tag        = addr_word[SDRAMW-1:CACHE_AW-1];
-assign hit        = tag_hit;
+assign hit        = PIPE && fill_ok && read_line_l == fill_line ? fill_data_match : tag_hit;
 assign cache_data_match = line_index == read_line_l && tag == read_tag_l;
 assign fill_data_match = read_line_l == fill_line && read_tag_l == fill_tag;
-assign req        = TAG_RAM ? addr_ok_l && !hit && !(fill_ok && fill_data_match) && !filling :
+assign req        = PIPE ? req_pending && !we : miss;
+assign miss       = TAG_RAM ? addr_ok_l && !hit && !(fill_ok && fill_data_match) && !filling :
                               addr_ok && !hit && !filling;
 // A lower-priority slot can remain pending while the client advances to its
 // next address. Keep the SDRAM address paired with the tag and line captured
@@ -86,7 +89,7 @@ assign data_ok    = TAG_RAM ? addr_ok_l && !filling &&
                               (fill_ok || (hit_l && cache_data_match));
 assign fill_write = we && (dst || receiving);
 assign fill_done  = fill_write && din_ok;
-assign pre_dout   = fill_ok ? fill_data : {{(64-BURSTLEN){1'b0}},cache_data};
+assign pre_dout   = fill_ok ? fill_data : {{(64-BURSTLEN){1'b0}},read_data};
 assign read_addr  = TAG_RAM ? read_addr_l : addr;
 
 jtframe_rpwp_ram #(.DW(BURSTLEN),.AW(LINE_INDEX_AW)) u_ram(
@@ -99,6 +102,18 @@ jtframe_rpwp_ram #(.DW(BURSTLEN),.AW(LINE_INDEX_AW)) u_ram(
 );
 
 generate
+    if( PIPE ) begin : gen_latched_data
+        reg [BURSTLEN-1:0] data_l;
+
+        always @(posedge clk) begin
+            data_l <= fill_ok && fill_data_match ? fill_data[BURSTLEN-1:0] : cache_data;
+        end
+
+        assign read_data = data_l;
+    end else begin : gen_direct_data
+        assign read_data = cache_data;
+    end
+
     if( TAG_RAM ) begin : gen_tag_ram
         wire [SDRAMW-CACHE_AW:0] tag_q1_unused;
         wire [SDRAMW-CACHE_AW:0] tag_q;
@@ -107,7 +122,8 @@ generate
         // Fuse the stable-address hit checks into one mismatch tree. This is
         // equivalent to hit && hit_l && cache_data_match without duplicating
         // the read-tag comparison on the response path.
-        assign tag_data_ok = ~|{~valid_l, ~hit_l,
+        assign tag_data_ok = PIPE ? hit_l && valid_l && cache_data_match && !req_pending :
+                             ~|{~valid_l, ~hit_l,
                                line_index ^ read_line_l,
                                (tag_q ^ read_tag_l) | (tag ^ read_tag_l)};
 
@@ -209,7 +225,8 @@ always @(posedge clk) begin
         fill_data <= 0;
         valid     <= 0;
     end else begin
-        hit_l <= hit && (TAG_RAM ? addr_ok_l : addr_ok) && !filling;
+        hit_l <= hit && (TAG_RAM ? addr_ok_l : addr_ok) && !filling &&
+                 (!PIPE || (!we && cache_data_match));
         fill_ok <= fill_done;
         read_line_l <= line_index;
         read_tag_l  <= tag;
@@ -217,7 +234,7 @@ always @(posedge clk) begin
         addr_ok_l   <= addr_ok;
         valid_l     <= valid[line_index];
         // A slot may select this request after the client changes address.
-        if( req && !req_pending ) begin
+        if( miss && !req_pending ) begin
             req_pending <= 1;
             req_line    <= TAG_RAM ? read_line_l : line_index;
             req_tag     <= TAG_RAM ? read_tag_l  : tag;

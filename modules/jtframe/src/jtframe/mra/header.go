@@ -21,13 +21,11 @@ import (
 	"github.com/Masterminds/sprig/v3" // more template functions
 )
 
+const header_addr_width = 8
+
 func (hdr *HeaderCfg) MakeVerilog(corename string) ([]byte, error) {
 	if len(hdr.Registers) == 0 {
 		return nil, nil
-	}
-	addrMSB := 2
-	if hlen := macros.GetInt("JTFRAME_HEADER"); hlen > 8 {
-		addrMSB = bits.Len(uint(hlen-1)) - 1
 	}
 	info := struct {
 		Core      string
@@ -36,7 +34,7 @@ func (hdr *HeaderCfg) MakeVerilog(corename string) ([]byte, error) {
 		Registers []reg_info
 	}{
 		Core:      corename,
-		AddrMSB:   addrMSB,
+		AddrMSB:   bits.Len(uint(hdr.len-1)) - 1,
 		Names:     hdr.make_reg_names(),
 		Registers: hdr.make_reg_info(),
 	}
@@ -117,6 +115,39 @@ func (hdr *HeaderCfg) MakeNode(parent *XMLNode) (part header_part) {
 	return part
 }
 
+func (hdr *HeaderCfg) add_block(parent *XMLNode, volume int) {
+	if hdr.len == 0 {
+		return
+	}
+	block := make([]byte, macros.HEADER_BLOCK)
+	block[0] = byte(volume)
+	parent.AddComment("JTFRAME header block: volume and reserved bytes")
+	parent.AddNode("part").SetText(strings.TrimSpace(hexdump(block, 8)))
+}
+
+func (hdr *HeaderCfg) payload(rom *XMLNode) (nodes []*XMLNode) {
+	for _, node := range rom.GetChildren() {
+		if !node.IsComment() {
+			nodes = append(nodes, node)
+		}
+	}
+	if hdr.len == 0 {
+		return nodes
+	}
+	inline := 2
+	for inline > 0 && len(nodes) > 0 {
+		if nodes[0].GetAttr("name") == "" && len(nodes[0].GetChildren()) == 0 {
+			inline--
+		}
+		nodes = nodes[1:]
+	}
+	return nodes
+}
+
+func (hdr *HeaderCfg) core_len() int {
+	return max(0, hdr.len-macros.HEADER_BLOCK)
+}
+
 func (cfg *HeaderCfg) make_info_comment(parent *XMLNode) {
 	var info strings.Builder
 	if len(cfg.Info) > 0 {
@@ -135,10 +166,10 @@ func (hdr *HeaderCfg) FillData(part header_part, reg_offsets map[string]int, tot
 	if part.node == nil {
 		return nil
 	}
-	if part.embedded > hdr.len {
-		return fmt.Errorf("Embedded regions need %d bytes but JTFRAME_HEADER=%d", part.embedded, hdr.len)
+	if part.embedded > hdr.core_len() {
+		return fmt.Errorf("Embedded regions need %d bytes but only %d are available with JTFRAME_HEADER=%d", part.embedded, hdr.core_len(), hdr.len)
 	}
-	headbytes := make_byte_slice(byte(hdr.Fill), hdr.len-part.embedded) // inline bytes
+	headbytes := make_byte_slice(byte(hdr.Fill), hdr.core_len()-part.embedded) // inline bytes
 	if e = hdr.bank_offset(headbytes, reg_offsets, total); e != nil {
 		return e
 	}
@@ -280,17 +311,20 @@ func (hdr *HeaderCfg) parse_regs(headbytes []byte, machine *MachineXML) ([]byte,
 }
 
 func (reg *HeaderReg) apply(headbytes []byte, machine *MachineXML) error {
+	if len(reg.Values) == 0 {
+		return nil
+	}
 	last_match := 0
 	fill := 0
 	for _, value := range reg.Values {
 		match := value.Match(machine)
+		if value.Dev != "" && !has_dev(value.Dev, machine.Devices) {
+			continue
+		}
 		if match != 0 && match >= last_match {
 			last_match = match
 			fill = value.Value
 		}
-	}
-	if last_match == 0 {
-		return nil
 	}
 	var e error
 	e = reg.calc_pos()
@@ -419,4 +453,59 @@ func (hdr HeaderCfg) check_data_offset_overlap(machine *MachineXML) error {
 		}
 	}
 	return nil
+}
+
+func (hdr *HeaderCfg) validate_registers() error {
+	if len(hdr.Registers) == 0 {
+		return nil
+	}
+	if hdr.len > 1<<header_addr_width {
+		return fmt.Errorf("header.registers supports up to %d bytes but JTFRAME_HEADER=%d", 1<<header_addr_width, hdr.len)
+	}
+	taken := hdr.data_bytes()
+	owner := make(map[int]string)
+	for k := range hdr.Registers {
+		reg := &hdr.Registers[k]
+		if e := reg.calc_pos(); e != nil {
+			return e
+		}
+		for _, part := range reg.parts {
+			if part.offset >= hdr.core_len() {
+				return fmt.Errorf("header register %s at byte %d does not fit in the %d bytes available with JTFRAME_HEADER=%d", reg.Name, part.offset, hdr.core_len(), hdr.len)
+			}
+			if user := taken[part.offset]; user != "" && len(reg.Values) > 0 {
+				return fmt.Errorf("header register %s sets byte %d, already used by header.%s", reg.Name, part.offset, user)
+			}
+			for bit := part.lsb; bit <= part.msb; bit++ {
+				pos := part.offset<<3 + bit
+				if owner[pos] != "" {
+					return fmt.Errorf("header registers %s and %s overlap at %d[%d]", owner[pos], reg.Name, part.offset, bit)
+				}
+				owner[pos] = reg.Name
+			}
+		}
+	}
+	return nil
+}
+
+func (hdr *HeaderCfg) data_bytes() map[int]string {
+	taken := make(map[int]string)
+	if regions := len(hdr.Offset.Regions); regions > 0 {
+		for k := range regions * 2 {
+			taken[hdr.Offset.Start+k] = "offset"
+		}
+		for k := regions * 2; k < 10; k++ {
+			taken[k] = "offset"
+		}
+	}
+	for _, each := range hdr.Data {
+		length := 1
+		if !each.Pcb_id {
+			length = len(rawdata2bytes(each.Data))
+		}
+		for k := range length {
+			taken[each.Offset+k] = "data"
+		}
+	}
+	return taken
 }

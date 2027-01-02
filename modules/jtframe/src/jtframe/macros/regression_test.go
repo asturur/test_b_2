@@ -64,16 +64,16 @@ func Test_mister_regression_can_be_removed_by_core_definition(t *testing.T) {
 	}
 }
 
-func Test_mister_regression_removed_with_ddr_video(t *testing.T) {
+func Test_mister_regression_kept_with_ddr_video(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		extra []string
 		want  bool
 	}{
 		{"plain core", nil, true},
-		{"LF buffer in DDR", []string{"JTFRAME_LF_BUFFER"}, false},
+		{"LF buffer in DDR", []string{"JTFRAME_LF_BUFFER"}, true},
 		{"vertical LF buffer moves to BRAM", []string{"JTFRAME_LF_BUFFER", "JTFRAME_VERTICAL"}, true},
-		{"game DDR", []string{"JTFRAME_MR_GAME_DDR"}, false},
+		{"game DDR", []string{"JTFRAME_MR_GAME_DDR"}, true},
 		{"vertical without LF buffer", []string{"JTFRAME_VERTICAL"}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -85,11 +85,25 @@ func Test_mister_regression_removed_with_ddr_video(t *testing.T) {
 	}
 }
 
-func Test_ddr_video_policy_requires_shared_video_ddr(t *testing.T) {
-	MakeFromMap(map[string]string{JTFRAME_REGRESSION: "", "JTFRAME_LF_BUFFER": ""})
-	remove_regression_with_ddr_video()
-	if !IsSet(JTFRAME_REGRESSION) {
-		t.Fatal("targets without shared video DDR must keep their regression macro")
+func Test_de25_regression_with_ddr_video(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		extra []string
+		want  bool
+	}{
+		{"plain core", nil, true},
+		{"LF buffer in DDR", []string{"JTFRAME_LF_BUFFER"}, false},
+		{"vertical LF buffer moves to BRAM", []string{"JTFRAME_LF_BUFFER", "JTFRAME_VERTICAL"}, true},
+		{"game DDR", []string{"JTFRAME_MR_GAME_DDR"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := MakeMacros("gng", "de25", tc.extra...); err != nil {
+				t.Fatal(err)
+			}
+			if got := IsSet(JTFRAME_REGRESSION); got != tc.want {
+				t.Fatalf("JTFRAME_REGRESSION defined=%v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

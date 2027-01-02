@@ -59,7 +59,11 @@ wire        cpu_cen;
 wire        turbo, skip_en, video_flip;
 
 `include "turbo.vh"
+`ifdef MIST
+assign skip_en  = 1'b0;
+`else
 assign skip_en  = status[7];
+`endif
 assign {ram_we, ram_din, ram_dsn} = {~main_rnw, main_dout, dsn};
 
 // Graphics are stored in dump order. MAME's unshuffle moves address bit 3
@@ -165,7 +169,7 @@ jtcps2_main u_main(
 
 reg rst_video;
 
-always @(negedge clk) begin
+always @(posedge clk) begin
     rst_video <= rst96;
 end
 
@@ -277,6 +281,7 @@ wire vol_up   = ~(coin[0] | joystick1[3]);
 wire vol_down = ~(coin[0] | joystick1[2]);
 
 jtcps15_sound u_sound(
+    .qsound     ( status[15:14]      ),
     .rst        ( qsnd_rst          ),
     .clk48      ( clk48             ),
     .clk96      ( clk               ),
@@ -327,7 +332,7 @@ jtcps1_romcfg u_romcfg(
     .clk        ( clk             ),
     .header     ( header          ),
     .prog_we    ( ioctl_wr        ),
-    .prog_addr  ( ioctl_addr[5:0] ),
+    .prog_addr  ( ioctl_addr[7:0] ),
     .prog_data  ( ioctl_dout      ),
     .cfg_data   ( cfg_data        ),
     .cfg_we     ( cfg_we          ),
@@ -339,7 +344,7 @@ jtcps2_header u_header(
     .clk        ( clk             ),
     .header     ( header          ),
     .prog_we    ( ioctl_wr        ),
-    .prog_addr  ( ioctl_addr[5:0] ),
+    .prog_addr  ( ioctl_addr[7:0] ),
     .prog_data  ( ioctl_dout      ),
     .joymode    ( joymode         )
 );
@@ -349,7 +354,7 @@ jtcps2_scoreprom u_scoreprom(
     .clk           ( clk            ),
     .header        ( header         ),
     .ioctl_wr      ( ioctl_wr       ),
-    .ioctl_addr    ( ioctl_addr[5:0] ),
+    .ioctl_addr    ( ioctl_addr[7:0] ),
     .ioctl_dout    ( ioctl_dout     ),
     .prom_we       ( prom_we        ),
     .prog_addr     ( prog_addr[15:0] ),

@@ -18,7 +18,7 @@ module rom_transfer_tb;
         .ioctl_wr(wr),.ioctl_addr(addr),.ioctl_dout(data),.ioctl_wait(wait_io));
     wire rom, game_wr, read_ddr;
     wire [26:0] game_addr;
-    wire [7:0] game_data, burst, volume;
+    wire [7:0] game_data, burst;
     wire [17:0] mod;
     wire [31:0] dips;
     wire [28:0] address_ddr;
@@ -27,7 +27,7 @@ module rom_transfer_tb;
     jtframe_de25_dwnld download(.clk(clk),.rst(rst),.dwnld_busy(1'b0),.prog_we(1'b0),.prog_rdy(1'b1),
         .hps_download(active),.hps_upload(uploading),.hps_index(index[7:0]),.hps_wr(wr),
         .hps_addr(addr),.hps_dout(data),.hps_wait(wait_io),.ioctl_rom(rom),.ioctl_wr(game_wr),
-        .ioctl_addr(game_addr),.ioctl_dout(game_data),.core_mod(mod),.game_vol(volume),.dipsw(dips),
+        .ioctl_addr(game_addr),.ioctl_dout(game_data),.core_mod(mod),.dipsw(dips),
         .ddram_busy(1'b0),.ddram_burstcnt(burst),.ddram_addr(address_ddr),
         .ddram_dout(read_data),.ddram_dout_ready(valid),.ddram_rd(read_ddr));
     function [7:0] pattern(input integer n);
@@ -67,7 +67,7 @@ module rom_transfer_tb;
         end
         deselect(); uio=0;
         start_file(1,0); send('h54); send('h62); send('h78); send(2); deselect(); end_file();
-        if(mod!==18'h20062 || volume!=='h78) $fatal(1,"MRA mod/volume");
+        if(mod!==18'h20062) $fatal(1,"MRA mod");
         start_file(254,0); send('h54);
         for(integer i=0;i<4;i++) send('h70+i);
         deselect(); end_file();
@@ -81,7 +81,7 @@ module rom_transfer_tb;
         if(addr!=13 || !wait_io) $fatal(1,"DDR ROM length/handshake");
         wait(!wait_io); repeat(4) @(negedge clk);
         if(observed!=13) $fatal(1,"DDR ROM transfer length %0d",observed);
-        $display("PASS 1024-byte OSD readback, MRA mod/volume/DIP writes and exact direct/DDR ROM byte streams");
+        $display("PASS 1024-byte OSD readback, MRA mod/DIP writes and exact direct/DDR ROM byte streams");
         $finish;
     end
     initial begin

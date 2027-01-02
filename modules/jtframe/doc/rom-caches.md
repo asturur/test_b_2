@@ -140,8 +140,18 @@ conflict, so doubling capacity does not guarantee a particular hit rate.
 The `TAG_RAM` HDL parameter controls how the large-cache tags are stored
 and read. It changes neither line size nor capacity. Hit latency is one
 clock normally or two with registered tag reads (`TAG_RAM=1`), plus SDRAM
-service time on a miss. The generator selects registered tag reads when
-`JTFRAME_SDRAM96` is enabled, allowing block RAM to hold the tags.
+service time on a miss. Set `tag_ram: true` under `sdram` in `mem.yaml` to
+enable registered tag reads for all large ROM caches across the banks.
+This allows block RAM to hold the tags. The setting defaults to false.
+`JTFRAME_SDRAM96` always enables registered tag reads, even with `tag_ram: false`.
+
+For a large cache with synchronous tags, `latch: 1` on a read-only bus
+registers the line data, the hit and the SDRAM request. Hold the address and chip select
+until the response. A hit takes two clocks even when switching directly
+between resident lines. A miss reaches the arbiter one clock later than
+with the default `latch: 0`. The last beat can still supply the response
+directly. Keep the default for streaming clients that need a hit every
+clock across line boundaries.
 
 ## Choosing settings
 

@@ -12,10 +12,8 @@ The capture needs the `JTFRAME_REGRESSION` macro, which normal full-HDMI MiSTer
 builds (`jtcore <core> -mr`) define by default. Builds without HDMI (`-mrq`,
 `-qq`, credits mode, `MISTER_DEBUG_NOHDMI`) remove it; `-u JTFRAME_REGRESSION`
 disables it explicitly. Under the project's macro-presence semantics a value of
-`0` still enables it. Cores that use DDR for video all the time
-(`JTFRAME_LF_BUFFER` in DDR, `JTFRAME_MR_GAME_DDR`) have no regression support,
-because the capture writer needs the core's video DDR port. CRT480I and
-interlaced builds cannot capture. Vertical games are captured unrotated, with
+`0` still enables it. Interlaced builds cannot capture; `JTFRAME_CRT480I`
+builds capture the native picture, not the 480i one. Vertical games are captured unrotated, with
 the Video Rotate option set to No.
 
 A core with `JTFRAME_REGRESSION` must still play normally with a stock Main
@@ -76,6 +74,37 @@ result and freshness before releasing the slot. The v3 image receipt records
 the descriptor, checksum, and READY and post-copy CAPS witnesses. Ordinary
 gameplay with stock Main remains a requirement.
 
+## Cores that use DDR for video
+
+In cores with a `JTFRAME_LF_BUFFER` in DDR or `JTFRAME_MR_GAME_DDR` the game
+needs the DDR port all the time. `jtframe_mister_ddrshare` lets the video and
+audio writers in for one 32-beat burst at a time, only when:
+
+- the game has no request, open burst or read data pending, and has been quiet
+  for 8 cycles
+- the start of the horizontal blank, when the line-frame buffer reads the next
+  line, is over 128 cycles away in either direction
+
+A game request that arrives during a capture burst waits for the rest of it, about
+40 cycles. The line-frame buffer reads are never delayed, and its writes keep
+enough margin with the usual DDR waits. If the writers do not find enough gaps,
+their FIFO overruns and the capture fails. The rules are proven in
+`target/mister/ver/ddrshare_formal`.
+
+The delay of the DDR changes in each run, because the core shares it with Linux.
+Without more care that delay reaches the game: the line-frame buffer starts the
+next line later, the objects move their SDRAM requests, and those delay the CPUs
+and the sound. `ddr_steady` hides it while a CAB is loaded:
+
+- `jtframe_lfbuf_ddr` waits a fixed number of cycles before it starts the next
+  line, enough for the usual DDR delays
+- `jtframe_mister_ddrsteady` gives the data of each `JTFRAME_MR_GAME_DDR` read
+  after 192 cycles
+
+A longer DDR delay is not hidden, and the frames may then differ from the
+reference. The game runs slower with the fixed delays, so they are off in normal
+play and the timing is not the same as in the regression.
+
 ## Audio capture
 
 `jtframe_mister_audcap` records the core's audio mix while a regression runs.
@@ -84,7 +113,8 @@ and never pauses or slows the game.
 
 It records `snd_lin`/`snd_rin`, the core's mix before the MiSTer audio filters.
 The core's mixer has already applied `snd_vol`, the OSD volume (0x80 after
-reset) times the MRA's `game_vol`. It takes one sample at each rising edge of
+reset) times the volume in the
+ROM header. It takes one sample at each rising edge of
 `snd_sample` (192 kHz for cores with audio channels in `mem.yaml`). That is
 the signal the simulator writes to `sound.raw`. Each sample is one 64-bit
 little-endian record:
@@ -176,6 +206,20 @@ jtutil regression --busy            # is a regression running?
 
 A regression only needs the MiSTer files. `gh workflow run compile-all.yaml -R jotego/jtcores -f targets=mister`
 builds just those, which is quicker than a full compile-all. Its zip has the same name and lacks the other platforms.
+
+The same run keeps the Quartus reports in one GitHub artifact per target: `<short hash>-reports-mister`, `-pocket`,
+`-mist`, `-sidi` and `-sidi128`. `$JTFRAME/devops/save-reports.sh` selects them. `<core>/` holds the map, fit and timing
+reports and summaries of the published RBF, or `<core>/failed-<seed>/` those of every seed when none was published. A
+seed with negative slack also has its worst paths in `*.timing.rpt`. They are not copied to `$JOTEGO/core-builds`. To
+read them:
+
+```sh
+gh run download <run id> -R jotego/jtcores -n <short hash>-reports-<target> -D <empty folder>
+```
+
+`flow.rpt` is left out because it lists the macros, and with them the beta key. The script compares the others with
+`$JTUTIL/beta.bin` and looks for access tokens. When one of them may show a secret, or there is no key to compare with,
+it saves no report of that core and target.
 
 `--commit` takes any commit name that git resolves and unpacks `release/mister`,
 `release/cab` and the top-level MRA files of the compile-all zip named after
@@ -297,29 +341,29 @@ reason. Most games stay silent in attract mode until a coin is inserted, so the
 fix is to insert a coin and start a game in the CAB. The first comment line of
 `audio.crc` gives the audible share and the integrated loudness: the mean power
 of the audible blocks within 10 LU of their average, so silent stretches do not
-lower it. It is measured after the per-game volume, `game_vol`.
+lower it. It is measured after the per-game volume of the ROM header.
 
 ### Audio levels
 
 The loudness of each game with audio goes into the progress file, with its
-sample peak and the `game_vol` of its MRA (0x80 is unity, see `doc/sdram.md`).
+sample peak and the header volume of its MRA (0x80 is unity, see `doc/sdram.md`).
 The loudness is the level heard; the advice removes the gain of the current
-`game_vol` before suggesting a new one. LUFS (Loudness
+volume before suggesting a new one. LUFS (Loudness
 Units relative to Full Scale) count in dB; a full-scale sine in both channels
 reads 0 LUFS. The target is -23 LUFS, the EBU R128 broadcast level.
 
 When games play more than 2 LU from the target, the report of the run (the
 Gitea issue or GitHub summary) adds an `Audio levels` section. For each game
-it gives the loudness, peak, current `game_vol`, suggested `game_vol`
+it gives the loudness, peak, current volume, suggested volume
 and the level that it reaches, followed by `{ setname=..., value=... }` entries
 for each core's `[Audio] volume` list in `cfg/mame2mra.toml`. The suggestion
 stays within 0x10..0xFF and never lifts the sample peak above 0 dBFS. When that
 cannot reach the target, the section says so: `raise the core gain 4.5 dB`
 means the gain in the `audio` section of the core's `cfg/mem.yaml` must change first, and
 `peaks limit the gain` means that the game cannot get louder without clipping.
-Each mixer channel saturates before `game_vol` is applied, so a higher core gain
+Each mixer channel saturates before the volume is applied, so a higher core gain
 must leave every game of the core below 0 dBFS at the mixer: the peak minus the
-gain of its `game_vol`. Quieter games beyond that need gain selected per game.
+gain of its volume. Quieter games beyond that need gain selected per game.
 
 ### Mixer saturation
 
@@ -333,12 +377,32 @@ the recorded peak well below 0 dBFS.
 After draining the FIFO, Main reads the two extra status words when available
 and writes the decimal count to `audio.peak`. Older readers can still read
 eight words. With an older Main or RBF the file is absent and the review
-table shows a dash. Zero means the counter was present and saw no peaks.
+table shows a dash. The review pages give the count as time, at 192,000 samples
+per second: 49,484 samples are 257.7 ms. `none` means that the counter was
+present and saw no peaks.
 
 `jtutil regression` stores the count in the `# snd_peak` header of `audio.crc`
 and in the progress JSON under `snd_peak`. A nonzero count triggers a
 warning in the summary and suppresses automatic volume suggestions for
 that game. The count does not affect PCM checksums or the pass verdict.
+
+When the saturation of a game is acceptable, list it in
+`cores/<core>/cfg/reg.yaml`:
+
+```yaml
+exceptions:
+  - setname: bloxeed
+    snd_peak: 1000
+    reason: The game over effect is much louder than the music
+```
+
+The three keys are required, and `reason` is one line without `|`. `snd_peak` is the largest accepted count. Up to
+it, the summary lists the game as accepted with its reason, the review page
+does not mark it as `saturation`, its volume is checked as usual and the Gitea
+report can close. A higher count is reported like in any other game. Full runs
+read the file from the commit of the build and `--core` runs from the working
+tree. The exception is saved with the result in the progress JSON, so a later
+edit does not change earlier runs.
 
 ### Start-up pops
 
@@ -386,6 +450,13 @@ jotego/jtcores, through `gh`), `gitea` (an issue in `GITEA_REPOSITORY` at
 `GITEA_SERVER_URL`, with `GITEA_TOKEN`; the repository must be private) or
 `none`. `--core` runs publish nothing.
 
+Gitea reports get the `regression` label, which is created when the repository
+does not have it. The issue is closed when every game passes with the right
+volume. It stays open when there are new, failed or errored games, games in the
+`Audio levels` section or games that saturate the mixer without an exception in
+`cfg/reg.yaml`. Start-up pops do not
+keep it open.
+
 ## Review commands
 
 ```sh
@@ -411,9 +482,25 @@ It refuses a game that already has `new/` or `fail/` frames.
 game removes `rejected/` unless it ends in an error.
 
 `--review[=address]` serves web pages, at `localhost:8090` by default; use
-`--review=:8090` to reach them from other computers. The first page lists the
-cores with `new`, `fail`, `error`, `rejected` or `ref` games. A core page shows
-every pending game of the core in one page, with all its frames. A `fail` frame
+`--review=:8090` to reach them from other computers. The first page counts the
+games of each core that are in `new`, `fail`, `error`, `rejected` or `ref`, and
+those with audio problems:
+
+- `volume`: more than 2 LU away from the loudness target
+- `saturation`: the mixer clips, and the column gives for how long in total
+  during the replay. Their volume is not checked. Games within the limit of
+  their `cfg/reg.yaml` exception are not included
+- `pop`: sound in the first 100 ms after reset
+
+The audio data comes from the latest run in `log/` that measured each game, so
+it is there for the games that pass too. The buttons at the top choose which
+games to see, and several can be on at once. `to review` and `audio problems`
+select a group. The page then lists those games with their levels, the volume
+advice and links to their captures. The selection is in the address, such as
+`/?show=volume&show=saturation`, so it can be bookmarked. The numbers in the
+table open the list for that core.
+
+A core page shows every pending game of the core in one page, with all its frames. A `fail` frame
 that differs from `ref` shows the reference, the capture and a picture with the
 differing pixels in red. Each game has its own accept and reject buttons and an
 exclude box, unticked at first. The button at the bottom accepts every game
@@ -421,8 +508,18 @@ that is not excluded. When no pending game is left in the core, the page moves
 to the next core with pending games, or to the first page after the last one.
 Error games list their Main logs, and rejected games their names.
 
+The `play` button of each game shows its frames as an animation in step with the
+music of `audio.flac`: each frame appears at its time in the audio, and both end
+together. The audio controls and the slider move the two of them. For a `fail`
+game with differing frames, the reference is on the left and the capture on the
+right; the button plays the audio of the capture, and the controls of the `ref`
+audio also move the animation. A game without audio plays at 1.2 frames per
+second. The references page has the same player.
+
 The references page of a core, linked from the first page and the core page,
-shows the `ref/` frames and audio of each game. Rejecting a reference moves
+shows the `ref/` frames and audio of each game. Its level table has a second row
+with the latest run that measured the game, because older references have no
+saturation count. Rejecting a reference moves
 `ref/` to `rejected/`, replacing an older `rejected/`, and logs REJECT-REF with
 `--------`, so the next capture of the game is `new`. A game with `new/` or
 `fail/` frames must be reviewed first.

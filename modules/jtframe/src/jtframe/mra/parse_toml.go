@@ -52,6 +52,12 @@ func ParseToml(corename string, toml_file io.Reader) (mra_cfg Mame2MRA, e error)
 	if e = mra_cfg.validate_header_embed(); e != nil {
 		return Mame2MRA{}, fmt.Errorf("%w in core %s", e, corename)
 	}
+	if e = mra_cfg.validate_volume(); e != nil {
+		return Mame2MRA{}, fmt.Errorf("%w in core %s", e, corename)
+	}
+	if e = mra_cfg.Header.validate_registers(); e != nil {
+		return Mame2MRA{}, fmt.Errorf("%w in core %s", e, corename)
+	}
 	return mra_cfg, nil
 }
 

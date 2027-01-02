@@ -52,7 +52,6 @@ module jtframe_de25_dwnld(
 `else
     output reg [17:0] core_mod,
 `endif
-    output reg [ 7:0] game_vol=8'h80,
     input      [31:0] status,
     output     [31:0] dipsw,
     output     [31:0] cheat,
@@ -97,7 +96,6 @@ always @(posedge clk) begin
 `else
             0: core_mod       <= {11'd0,hps_dout[6:0]};
 `endif
-            1: game_vol       <= hps_dout;
 `ifdef JTFRAME_CRT480I
             2: core_mod[18:16]<= hps_dout[2:0];
 `else

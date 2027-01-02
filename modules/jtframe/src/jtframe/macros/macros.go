@@ -182,11 +182,10 @@ func remove_regression_without_hdmi(target string) {
 	}
 }
 
-// The MiSTer capture writer owns the core's video DDR client. Cores that use
-// DDR continuously for video (LF buffer in DDR or game DDR) have no room for
-// it, so they lose regression. Must run after make_mr_lf_bram_macro.
+// DE25 capture needs exclusive access to the video DDR client. Check after
+// make_mr_lf_bram_macro, since a BRAM-backed LF buffer leaves DDR available.
 func remove_regression_with_ddr_video() {
-	if !IsSet("JTFRAME_SHARED_VIDEO_DDR") {
+	if !IsSet("JTFRAME_EXCLUSIVE_DDR_CAPTURE") {
 		return
 	}
 	lf_ddr := IsSet("JTFRAME_LF_BUFFER") && !IsSet("JTFRAME_MR_LF_BRAM")
@@ -415,6 +414,9 @@ func fill_defaults(core, target string) error {
 	}
 	if !IsSet(JTFRAME_RELEASE) {
 		default_values["JTFRAME_NO_ANALOGIZER"] = ""
+	}
+	if !IsSet("JTFRAME_CART_OFFSET") {
+		default_values["JTFRAME_HEADER"] = "8"
 	}
 	for key, val := range default_values {
 		if !IsSet(key) {

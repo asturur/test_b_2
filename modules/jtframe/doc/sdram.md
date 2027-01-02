@@ -16,6 +16,11 @@ For I/O (SDRAM download, etc.) the following indexes are used
 
 The cheat ROM and the beta key files must be stored in the folder `/Assets/jtpatreon/common`
 
+`beta.bin` holds 32 random bytes, made by `jtbeta`. The core compares only the
+first four with **JTFRAME_UNLOCKKEY**. The rest keep the checksums listed in the
+MRA and Pocket JSON files from giving the key away. `jtframe` still takes the old
+4-byte files, with a warning.
+
 In order to use cartridges:
 
 - Define **JTFRAME_CART_OFFSET** in *macros.def*
@@ -35,7 +40,7 @@ Bit    |  Use                      | Set by
 5      | Horizontal frame bit 0    | mame.xml
 6      | H. frame bit 1            | mame.xml
 7      | One-player light gun*     | mame.xml
-15-8   | sound volume              | mame2mra.toml's audio section
+15-8   | reserved, zero            |
 16     | dial input enable         | mame2mra.toml's buttons section
 17     | reverse the dial          | mame2mra.toml's buttons section
 
@@ -51,6 +56,26 @@ H/V Frame | Meaning
 10        | Reserved
 11        | 16-pixel or 16-line frame
 
+## Game volume
+
+The last four bytes of the download header belong to JTFRAME in every core. The
+first one is the volume of the game and the other three are reserved and zero:
+
+Header byte             | Use
+------------------------|---------------------------
+`JTFRAME_HEADER`-4      | Volume, 0x80 is unity gain
+`JTFRAME_HEADER`-3 to -1 | Reserved, zero
+
+As the volume travels in the ROM file, it works in the same way in all platforms
+and in `jtsim`, which always sends the header of `rom.bin`. `jtframe_gamevol` takes
+it in the game wrapper and multiplies it by the user's volume. Zero is not a special
+value: it mutes the game, so a header made by hand needs 0x80 there.
+
+**JTFRAME_HEADER** defaults to 8 and must be a multiple of 4. Leave at least three
+bytes free for the core itself when choosing the length. Cores that define
+**JTFRAME_CART_OFFSET** have no header by default, because the user supplies the BIOS
+file, and play at unity gain.
+
 The volume is defined in the TOML file **Audio** section like this:
 
 ``` TOML
@@ -61,7 +86,10 @@ volume = [
 ]
 ```
 
-A value of 0x80 means unity gain. Valid values range from 0x10 to 0xFF. If there is no **Audio** section, the framework will set the game to unity gain. Volume setting is not supported in the MiST family because of limitations in the *core_mod* assignment to just 7 bits.
+A value of 0x80 means unity gain. Valid values range from 0x10 to 0xFF. If there is no **Audio** section, the framework will set the game to unity gain.
+
+MRA and ROM files must come from the same release as the core: a change in the length
+of the header shifts the whole ROM.
 
 ## Cartridges
 
@@ -217,7 +245,7 @@ above the parameters in the generated *jt\<core\>_game_sdram.v*.
 
 # DDR3 Access from the Game (MiSTer)
 
-Define **JTFRAME_MR_GAME_DDR** to give the game module MiSTer's DDR3 port, for memories that do not fit in the SDRAM or need its bandwidth (NARC keeps its VRAM there). The game gets the Avalon-MM signals `ddr_busy` (wait request), `ddr_burstcnt`, `ddr_addr`, `ddr_dout`, `ddr_dout_ready`, `ddr_rd`, `ddr_din`, `ddr_be` and `ddr_we`, clocked by `clk_rom` (the same as `clk` with JTFRAME_SDRAM96). The game drives the same DDR client that JTFRAME_VERTICAL and the line-frame buffer use, so it cannot be combined with JTFRAME_VERTICAL, JTFRAME_LF_BUFFER or JTFRAME_MR_DDRLOAD, and it is only available on MiSTer. Use addresses in the `{4'd3,...}` window (0x30000000), as JTFRAME's own DDR users do.
+Define **JTFRAME_MR_GAME_DDR** to give the game module MiSTer's DDR3 port, for memories that do not fit in the SDRAM or need its bandwidth (NARC keeps its VRAM there). The game gets the Avalon-MM signals `ddr_busy` (wait request), `ddr_burstcnt`, `ddr_addr`, `ddr_dout`, `ddr_dout_ready`, `ddr_rd`, `ddr_din`, `ddr_be` and `ddr_we`, clocked by `clk_rom` (the same as `clk` with JTFRAME_SDRAM96). The game drives the same DDR client that JTFRAME_VERTICAL and the line-frame buffer use, so it cannot be combined with JTFRAME_VERTICAL, JTFRAME_LF_BUFFER or JTFRAME_MR_DDRLOAD, and it is only available on MiSTer. Use addresses in the `{4'd3,...}` window (0x30000000), as JTFRAME's own DDR users do. The regression capture shares the port between bursts, so the game must complete every burst it starts, also during a reset. Otherwise the capture may not get the port again.
 
 # SDRAM Timing
 

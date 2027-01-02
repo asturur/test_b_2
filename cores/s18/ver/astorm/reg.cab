@@ -1,2 +1,105 @@
 capture 100
+=700
+10 coin
+10
+10 2coin
+=850
+10 1p
+=1100
+10 2p
+=1200
+loop
+	3 right 2b1
+	5 right
+	3 right 2b1
+	5 right
+	3 right 2b1
+	3 right
+	2 b1
+	1 b1 2right
+	5 2right
+	3 b1 2right
+	5 2right
+	3 b1 2right
+	5 2right
+	3 b1 2right
+	5 2right
+	3 left 2b1
+	3 b1
+	2
+	3 2b1
+	3 b1
+	2
+	3 2b1
+	3 b1
+	2
+	3 2left
+	3 right 2b1
+	5 right
+	3 right 2b1
+	5 right
+	3 right 2b1
+	5 right
+	2 right 2b1
+	1 b1 2b1
+	2 b1
+	3
+	2 2right 2down
+	3 b1 2right 2down
+	3 2right 2down
+	2 2b1
+	1 b1 2b1
+	2 b1
+	3
+	2 2b1
+	1 right up 2b1
+	5 right up
+	3 right up 2right
+	3 b1 2right
+	5 2right
+	3 b1 2right
+	5 2right
+	3 left 2right
+	3 b1 2right
+	3 2right
+	2 2b1
+	1 b1 2b1
+	2 b1
+	3
+	2 2b1
+	1 right 2b1
+	5 right
+	3 right 2b1
+	5 right
+	3 right 2b1
+	5 right
+	2 right 2b3
+	2 b2 2b3
+	1 b2
+	9 right
+	3 b1
+	3
+	2 2left
+	1 b1 2left
+	2 b1 2b1
+	1 2b1
+	4
+	1 b1
+	2 b1 2b1
+	1 2b1
+	4
+	1 b3
+	3 b3 2b1
+	5
+	9 2right 2up
+	3 2b1
+	3
+	2 right down
+	3 right down 2b1
+	5 right down
+	3 b1 2right
+	5 2right
+	3 b1 2right
+	14 2right
+repeat 9
 =4000
