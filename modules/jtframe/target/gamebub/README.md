@@ -164,9 +164,11 @@ basename when renaming files. The device reads the assembled files directly.
 The MRA XML stays on the build machine.
 
 * `.dip` holds one to four bytes as ASCII hexadecimal digits. The loader
-  uses the byte count from `FileWriteEnd` and ignores unused characters
-  in the final word. If the firmware only transfers complete words,
-  prefix a two- or six-digit file with `ff` on the card.
+  uses the byte count from `FileWriteEnd`. Game Bub firmware 1.1.0 uses
+  32-bit SPI file transfers, so JTFRAME prefixes two- and six-digit
+  values with `ff` when writing the file. This pads the most-significant
+  byte and preserves the DIP settings. Prepend `ff` to existing two- and
+  six-digit files once, or regenerate them with the updated tool.
   If absent, the switches use the MRA defaults for the set matching the core name or
   the sole main set. With neither, all switches start high. An explicit
   `-d GAMEBUB_DIP=...` fixes the value and disables loading `.dip`.
