@@ -112,7 +112,7 @@ class GameBubScaler(
   io.fractionX := normal.fraction
   io.fractionY := 0.U
   if (allowRotation) {
-    // Auto (reserved) and Off both use the normal path. A quarter turn
+    // The host resolves Auto before crossing clocks. A quarter turn
     // always fills the LCD height, independently of the integer setting.
     val rotation = RegInit(1.U(2.W))
     when (io.vblank) { rotation := io.rotation }

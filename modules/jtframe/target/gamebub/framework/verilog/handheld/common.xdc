@@ -26,7 +26,7 @@ set_property CONFIG_VOLTAGE 3.3 [current_design]
 # Keep its read port synchronous even when Vivado would choose LUT RAM.
 set_property -quiet -dict {ram_style block ram_decomp power} \
     [get_cells -quiet handheld_top/overlayFramebuffer_sram_ext/Memory_reg]
-set_property -quiet ram_decomp power [get_cells -quiet handheld_top/framebuffer/ram_sram*_ext/Memory_reg]
+set_property -quiet ram_decomp power [get_cells -quiet handheld_top/framebuffer/*_sram*_ext/Memory_reg]
 
 # RA1[15] selects inferred memories at least 64K words deep. Split them
 # into banks to avoid mismatched RAMB36E1 cascade addresses (REQP-1962).

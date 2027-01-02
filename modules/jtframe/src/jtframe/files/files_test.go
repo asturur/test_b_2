@@ -602,6 +602,9 @@ func TestGamebubTargetDefaults(t *testing.T) {
 				t.Errorf("wrong NVRAM support for %s", tc.core)
 			}
 			want := map[int][3]string{2: {"dip", "0x14000000", "0x8"}}
+			if macros.IsSet("JTFRAME_VERTICAL") && !macros.IsSet("GAMEBUB_FB_SRAM") {
+				want[3] = [3]string{"mod", "0x18000000", "0x4"}
+			}
 			if tc.core == "cps2" {
 				want[1] = [3]string{"RAM", "0x16000000", "0x80"}
 			} else if tc.eeprom {

@@ -83,21 +83,67 @@ task automatic command(input [15:0] op, input bit expect_error);
     if (ok || err) $fatal(1,"Command acknowledgement stuck");
 endtask
 
+`ifdef CPS2
+task automatic load_mod(input [31:0] word, size, input bit send_word);
+    access_mem(1,CMD+4,3);
+    command('h300,0);
+    command('h102,1);
+    if (send_word) access_mem(1,32'h18000000,word);
+    if (dut.ioctl_rom || dut.ioctl_ram || dut.ioctl_wr) $fatal(1,"MOD reached IOCTL");
+    access_mem(1,CMD+8,size);
+    command('h301,0);
+endtask
+
+task automatic expect_rotation(input [1:0] mode);
+    @(negedge clk);
+    if (dut.video_lcdRotation !== mode)
+        $fatal(1,"LCD rotation %d expected %d",dut.video_lcdRotation,mode);
+endtask
+
 task automatic check_lcd_rotation;
-    access_mem(0,32'h100c,1);
+    access_mem(0,32'h100c,0);
+    expect_rotation(1); // Auto, no file
+    force dut.dip_flip = 0;
+    load_mod(32'hffff8005,2,1); // MOD before ROM, nonzero padding
+    access_mem(1,CMD+4,0);
+    command('h300,0);
+    command('h301,0);
+    expect_rotation(3);
+    force dut.dip_flip = 1;
+    expect_rotation(2);
+    access_mem(0,32'h100c,0); // read back Auto, not the resolved mode
     access_mem(1,32'h1004,1);
-    for (integer mode=3; mode>=0; mode=mode-1) begin
+    for (integer mode=3; mode>=1; mode=mode-1) begin
         access_mem(1,32'h100c,32'hfffffffc | mode);
         access_mem(0,32'h100c,mode);
-        if (dut.video_lcdRotation !== mode[1:0]) $fatal(1,"LCD rotation %d",mode);
+        force dut.dip_flip = 0;
+        expect_rotation(mode);
+        force dut.dip_flip = 1;
+        expect_rotation(mode);
         access_mem(0,32'h1004,1);
         access_mem(0,32'h1008,0);
     end
-    access_mem(1,32'h100c,1);
+    access_mem(1,32'h100c,0);
     access_mem(1,32'h1004,0);
+    expect_rotation(2);
+    load_mod(32'hff038001,3,1); // ROM first, no XOR
+    expect_rotation(3);
+    force dut.dip_flip = 0;
+    expect_rotation(2);
+    load_mod(32'hffff8004,2,1); // horizontal even with XOR set
+    expect_rotation(1);
+    load_mod(32'hffff8005,1,1);
+    expect_rotation(1);
+    load_mod(32'hffff8005,4,1);
+    expect_rotation(1);
+    load_mod(0,2,0);
+    expect_rotation(1);
+    load_mod(32'hffff8001,2,1);
+    command('h102,0);
+    expect_rotation(2);
+    release dut.dip_flip;
 endtask
 
-`ifdef CPS2
 `include "cps2.svh"
 `else
 // Ignore the unused bytes of the last little-endian word.
@@ -167,6 +213,8 @@ initial begin
     if (dut.video_integerScale !== 0) $fatal(1,"AR correction");
     command(0,0); access_mem(0,CMD,2);
     command('hffff,1);
+    access_mem(1,CMD+4,3);
+    command('h300,1); // no MOD file on horizontal-only cores
     access_mem(1,CMD+4,0);
     command('h300,0);
     rom(0,0,32'h12345678);

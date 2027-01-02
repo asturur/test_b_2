@@ -27,8 +27,9 @@
       "label": "LCD rotation",
       "type": "list",
       "address": "0x0000100C",
-      "default": 1,
+      "default": 0,
       "items": [
+        { "label": "Auto", "value": 0 },
         { "label": "Off", "value": 1 },
         { "label": "CW", "value": 2 },
         { "label": "CCW", "value": 3 }

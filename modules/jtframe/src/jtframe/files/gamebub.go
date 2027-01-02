@@ -229,7 +229,7 @@ func dumpGamebub(core string, files []string) error {
 }
 
 // A single core package accepts all of its MRA sets. Game Bub resolves
-// each accompanying .dip and .RAM from the ROM selected at load time.
+// each accompanying .dip, .RAM and .mod from the ROM selected at load time.
 func writeGamebubMetadata(core string) error {
 	meta, err := mra.ReadCoreROMInfo(core)
 	if err != nil {

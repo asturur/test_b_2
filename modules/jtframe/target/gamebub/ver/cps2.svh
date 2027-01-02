@@ -75,6 +75,7 @@ initial begin
     check_lcd_rotation();
     access_mem(1,CMD+4,0);
     command('h300,0);
+    expect_rotation(1); // new ROM without a MOD must forget the prior game
     // Header entries are little-endian starts in KiB, excluding the header.
     access_mem(1,ROM,  32'h11001000);
     access_mem(1,ROM+4,32'hb1003100);
@@ -98,9 +99,16 @@ initial begin
     access_mem(1,32'h16000000,32'h01234567);
     command('h301,0);
     if (ram_bytes != 4) $fatal(1,"EEPROM write missing");
+    load_mod(32'hffff8005,2,1); // 19xx.mod after ROM and RAM
+    force dut.dip_flip = 0;
     command('h102,0);
     command('h100,0);
     wait(!dut.game_rst);
+    expect_rotation(3);
+    force dut.dip_flip = 1;
+    expect_rotation(2);
+    access_mem(0,32'h100c,0);
+    release dut.dip_flip;
     // Both readers request simultaneously, then swap between the lower and upper 8 MiB.
     read_objects(0,1,0,32'h12345678,32'h456789ab);
     read_objects(1,0,0,32'h3456789a,32'h23456789);

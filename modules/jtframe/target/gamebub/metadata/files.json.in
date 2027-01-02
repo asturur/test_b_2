@@ -32,6 +32,17 @@
       "address": "0x14000000",
       "max_size": "0x8",
       "max_transfer_speed": 2000
+    }{{end}}{{if .LCDRotation}},
+    {
+      "id": 3,
+      "label": "Game orientation",
+      "extensions": ["mod"],
+      "dependent_on_0": true,
+      "read_only": true,
+      "optional": true,
+      "address": "0x18000000",
+      "max_size": "0x4",
+      "max_transfer_speed": 2000
     }{{end}}
   ]
 }

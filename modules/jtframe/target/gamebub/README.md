@@ -69,7 +69,7 @@ and JTAG programming are unavailable for this target.
 
 Copy the corresponding folder from `release/gamebub/cores/` to `/cores/`
 on the microSD card for firmware 1.1 or later. Keep all files together.
-Put each assembled `.rom` together with its matching `.dip` and `.RAM`
+Put each assembled `.rom` together with its matching `.dip`, `.mod` and `.RAM`
 files, when generated, in a games folder on the card. Choose the core,
 then choose a ROM. Select inserts a coin and Start starts player one.
 Press Home to open the menu and pause the game. Closing the menu releases
@@ -167,6 +167,11 @@ The MRA XML stays on the build machine.
   If absent, the switches use the MRA defaults for the set matching the core name or
   the sole main set. With neither, all switches start high. An explicit
   `-d GAMEBUB_DIP=...` fixes the value and disables loading `.dip`.
+* `.mod` supplies the game orientation for **LCD rotation → Auto**.
+  Keep the original two or three binary bytes from JTFRAME MRA ROM index 1.
+  For example, put `19xx.mod` next to `19xx.rom`. The loader accepts file
+  ID 3 at `0x18000000` and ignores the unused bytes of the final word.
+  Only bits 0 and 2 of the first byte affect the LCD.
 * `.RAM` initializes EEPROM. Include it for games such as Sunset Riders
   and Run and Gun that need it for correct startup. The firmware reads
   this file once and does not save changes back to it.
@@ -223,14 +228,20 @@ The two modes share the selected framebuffer and require no extra frame.
 ### LCD rotation
 
 On Rev 4, cores with `JTFRAME_VERTICAL` and BRAM display framebuffers
-offer **LCD rotation**. With the handheld in landscape orientation,
-choose **CW** or **CCW** to turn the game a quarter turn. Select **Off**
-for horizontal games on the same core. The menu stays upright. Both HDMI
-modes ignore the setting. Controls and SPI screenshots keep their original
-orientation. Existing ROMs need no additional files.
+offer **LCD rotation** in the Home menu. The host writes bits 1:0 at
+`0x0000100C` (setting ID 2). Reading it returns the selected setting.
 
-The host writes bits 1:0 at `0x0000100C` (setting ID 2). Off (1) is the
-default, CW is 2 and CCW is 3. Value 0 is reserved and acts as Off.
+- **Auto** (0, default) leaves horizontal games unrotated. For a vertical
+  game (`.mod` bit 0 set), MiSTer's direction rule gives CCW when the live
+  `dip_flip` signal XOR `.mod` bit 2 is 1 and CW otherwise. Without a valid
+  file, Auto acts as Off.
+- **Off** (1) always keeps the original orientation.
+- **CW** (2) and **CCW** (3) force a quarter turn regardless of the file
+  or flip signal. They work with existing ROMs without a `.mod` file.
+
+The menu stays upright. Both HDMI modes ignore the setting. Controls and
+SPI screenshots keep their original orientation.
+
 Rotation takes effect during vertical blanking. CW and CCW always use
 all 480 lines and bilinear interpolation on both axes. The image is
 centered using the inverted aspect ratio. Switching back to Off restores
@@ -247,7 +258,11 @@ the selected **Scaling** mode.
 ### Shared BRAM pages
 
 [Framebuffer.scala](framework/src/main/scala/platform/handheld/Framebuffer.scala)
-uses two frame-sized banks on Rev 4. Each pixel has linear address
+uses two frame-sized banks on Rev 4. The `ram_decomp power` constraint in
+[common.xdc](framework/verilog/handheld/common.xdc) covers both `memories_sram`
+and `ram_sram` instances. Check the Vivado synthesis RAM mapping report
+after renaming them because the quiet selector can miss a renamed bank.
+Each pixel has linear address
 `y * width + x` in bank `page XOR x[0] XOR y[0]`. Both logical frames stay
 intact. Adjacent columns and adjacent rows always land in opposite banks.
 SPI addresses stay linear. A game write takes priority over an SPI read of

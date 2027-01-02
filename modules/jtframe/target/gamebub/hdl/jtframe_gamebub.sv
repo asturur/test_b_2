@@ -65,7 +65,7 @@ assign ioctl_din = 8'd0;
 assign st_dout = 8'd0;
 `endif
 wire [31:0] dipsw;
-wire game_rst;
+wire game_rst, dip_flip;
 `ifdef JTFRAME_CLK48
 `ifdef JTFRAME_SDRAM96
 wire rst48;
@@ -129,7 +129,7 @@ wire [15:0] mouse_1p, mouse_2p;
 wire [8:0] gun_1p_x, gun_1p_y, gun_2p_x, gun_2p_y;
 wire [63:0] status = 0;
 wire dip_pause, dip_test, game_service, game_tilt;
-wire dip_flip, sample, snd_peak;
+wire sample, snd_peak;
 wire [5:0] snd_en, snd_vu;
 wire [7:0] snd_vol, debug_bus, debug_view;
 wire [3:0] gfx_en;

@@ -203,7 +203,10 @@ func TestGamebubRotationSettings(t *testing.T) {
 				Settings []struct {
 					ID, Default int
 					Address     string
-					Items       []struct{ Value int }
+					Items       []struct {
+						Label string
+						Value int
+					}
 				}
 			}
 			if err := json.Unmarshal(data, &menu); err != nil {
@@ -214,16 +217,35 @@ func TestGamebubRotationSettings(t *testing.T) {
 				ids = append(ids, s.ID)
 				if s.ID == 2 {
 					var values []int
+					var labels []string
 					for _, item := range s.Items {
 						values = append(values, item.Value)
+						labels = append(labels, item.Label)
 					}
-					if s.Address != "0x0000100C" || s.Default != 1 || !slices.Equal(values, []int{1, 2, 3}) {
+					if s.Address != "0x0000100C" || s.Default != 0 ||
+						!slices.Equal(values, []int{0, 1, 2, 3}) ||
+						!slices.Equal(labels, []string{"Auto", "Off", "CW", "CCW"}) {
 						t.Errorf("unexpected LCD rotation setting: %+v", s)
 					}
 				}
 			}
 			if !slices.Equal(ids, tc.wantIDs) {
 				t.Errorf("settings %v, want %v", ids, tc.wantIDs)
+			}
+			data, err = os.ReadFile("metadata/files.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var manifest struct{ Files []struct{ ID int } }
+			if err := json.Unmarshal(data, &manifest); err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, f := range manifest.Files {
+				found = found || f.ID == 3
+			}
+			if found != slices.Contains(tc.wantIDs, 2) {
+				t.Errorf("MOD file support = %v, settings %v", found, tc.wantIDs)
 			}
 		})
 	}
