@@ -510,9 +510,9 @@ check_gamebub_timing() {
 release_gamebub() {
     local folder="$TARGET/cores/JTFRAME.${CORENAME#JT}" name
     local files=(core.json files.json settings.json)
-    local mod
-    for mod in "$BUILDDIR"/metadata/mod/*.mod; do
-        [[ -f "$mod" ]] && files+=("mod/${mod##*/}")
+    local path
+    for path in "$BUILDDIR"/metadata/{dip/*.dip,ram/*.RAM,mod/*.mod}; do
+        [[ -f "$path" ]] && files+=("${path#"$BUILDDIR"/metadata/}")
     done
     if [[ "$NOCOPY" = 1 ]]; then
         [[ -n "$OUTPUT_FOLDER" ]] || return 0
@@ -525,7 +525,9 @@ release_gamebub() {
     elif [[ "$FAIL" = 0 ]]; then
         announce "Copy to $JTBIN"
         mkdir -p "$JTBIN/$folder" || return 1
-        if [[ -d "$BUILDDIR/metadata/mod" ]]; then mkdir -p "$JTBIN/$folder/mod" || return 1; fi
+        for name in dip ram mod; do
+            if [[ -d "$BUILDDIR/metadata/$name" ]]; then mkdir -p "$JTBIN/$folder/$name" || return 1; fi
+        done
         for name in "${files[@]}"; do
             cp -v "$BUILDDIR/metadata/$name" "$JTBIN/$folder/$name" || return 1
         done

@@ -18,10 +18,15 @@ type CoreROMInfo struct {
 	ROMSize, NVRAMSize int
 }
 
+// SetFiles holds the per-game files available without the user's ROM archives.
+type SetFiles struct {
+	DIP, RAM, MOD []byte
+}
+
 // ReadCoreROMInfo measures the sets selected by the core's MRA configuration.
-// If mods is supplied, fill it with binary core settings keyed by set name.
+// If sets is supplied, fill it with the defaults keyed by set name.
 // Read custom.xml first so its definitions override the stock machines.
-func ReadCoreROMInfo(core string, mods map[string][]byte) (CoreROMInfo, error) {
+func ReadCoreROMInfo(core string, sets map[string]SetFiles) (CoreROMInfo, error) {
 	cfg, err := ParseTomlFile(core)
 	if err != nil {
 		return CoreROMInfo{}, err
@@ -49,8 +54,9 @@ func ReadCoreROMInfo(core string, mods map[string][]byte) (CoreROMInfo, error) {
 				continue
 			}
 			seen[m.Name] = true
-			if mods != nil {
-				cfg.addCoreMods(core, m, mods)
+			ram := nvram_defaults(m, cfg, core)
+			if sets != nil {
+				cfg.addSetFiles(&args, m, ram, sets)
 			}
 			rename_rom_regions(cfg.ROM.Regions, m.Rom, m)
 			size, err := layout_rom(nil, m, cfg, &args)
@@ -58,7 +64,7 @@ func ReadCoreROMInfo(core string, mods map[string][]byte) (CoreROMInfo, error) {
 				return CoreROMInfo{}, fmt.Errorf("%s: %w", m.Name, err)
 			}
 			meta.ROMSize = max(meta.ROMSize, size)
-			meta.NVRAMSize = max(meta.NVRAMSize, len(nvram_defaults(m, cfg, core)))
+			meta.NVRAMSize = max(meta.NVRAMSize, len(ram))
 			if m.Name == core {
 				exact = m
 			}
@@ -84,14 +90,24 @@ func ReadCoreROMInfo(core string, mods map[string][]byte) (CoreROMInfo, error) {
 	return meta, nil
 }
 
-func (cfg Mame2MRA) addCoreMods(core string, m *MachineXML, mods map[string][]byte) {
+func (cfg Mame2MRA) addSetFiles(args *Args, m *MachineXML, ram []byte, sets map[string]SetFiles) {
 	overrule_mame_definitions(m, cfg.Global.Overrule)
 	var mod coreMOD
 	mod.encode_settings(m, cfg)
-	mods[m.Name] = mod.bytes()
-	// Patch variants inherit the stock machine's core settings.
+	files := SetFiles{MOD: mod.bytes(), RAM: ram}
+	// make_switches also returns a fallback for machines without switches.
+	// Only emit a file when the machine actually declares DIP defaults.
+	root := new(xmlnode.XMLNode)
+	calc_DIP_bits(m, cfg.Dipsw)
+	make_switches(root, m, cfg, args)
+	if defaults := get_dipsw_from_mra(root); defaults != "" {
+		files.DIP = []byte(dip_file_text(defaults))
+	}
+	sets[m.Name] = files
+	// Patch variants share the stock bitstream's EEPROM window. Extra save
+	// space declared by MiSTer-only variants is outside that window.
 	for _, version := range collect_alt_versions(m, cfg) {
-		mods[patch_variant_setname(m.Name, version)] = mods[m.Name]
+		sets[patch_variant_setname(m.Name, version)] = files
 	}
 	// Generated patch sources are separate from inline TOML patches.
 	for _, source := range cfg.ROM.Patch_sources {
@@ -99,8 +115,8 @@ func (cfg Mame2MRA) addCoreMods(core string, m *MachineXML, mods map[string][]by
 			continue
 		}
 		_, manifest := source.asset_paths(m.Name)
-		if common.FileExists(filepath.Join(filepath.Dir(TomlPath(core)), manifest)) {
-			mods[patch_variant_setname(m.Name, source.Altversion)] = mods[m.Name]
+		if common.FileExists(filepath.Join(filepath.Dir(TomlPath(args.Core)), manifest)) {
+			sets[patch_variant_setname(m.Name, source.Altversion)] = files
 		}
 	}
 }

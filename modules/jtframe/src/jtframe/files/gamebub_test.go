@@ -14,6 +14,7 @@ import (
 
 	"jotego/jtframe/common"
 	"jotego/jtframe/macros"
+	"jotego/jtframe/mra"
 )
 
 func TestVLM5030Sources(t *testing.T) {
@@ -192,8 +193,15 @@ func TestGamebubRotationSettings(t *testing.T) {
 			if err := fl.prepare_macros(); err != nil {
 				t.Fatal(err)
 			}
-			if err := writeGamebubMods(map[string][]byte{"stale": {0, 0}}); err != nil {
-				t.Fatal(err)
+			stale := []string{"dip/stale.dip", "ram/STALE.RAM", "mod/stale.mod"}
+			for _, name := range stale {
+				path := filepath.Join("metadata", name)
+				if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, nil, 0644); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if err := writeGamebubMetadata(tc.core); err != nil {
 				t.Fatal(err)
@@ -250,16 +258,29 @@ func TestGamebubRotationSettings(t *testing.T) {
 			if found != slices.Contains(tc.wantIDs, 2) {
 				t.Errorf("MOD file support = %v, settings %v", found, tc.wantIDs)
 			}
-			if _, err := os.Stat("metadata/mod/stale.mod"); !os.IsNotExist(err) {
-				t.Fatal("stale MOD survived regeneration")
+			for _, name := range stale {
+				if _, err := os.Stat(filepath.Join("metadata", name)); !os.IsNotExist(err) {
+					t.Fatalf("stale %s survived regeneration", name)
+				}
 			}
 			files, err := filepath.Glob("metadata/mod/*.mod")
 			if err != nil || (len(files) != 0) != found {
 				t.Fatalf("unexpected MOD count %d for rotation=%v: %v", len(files), found, err)
 			}
 			if tc.core == "cps2" {
+				stock, err := os.ReadFile("metadata/ram/19XX.RAM")
+				if err != nil || len(stock) != 128 {
+					t.Fatalf("19XX EEPROM size %d, %v", len(stock), err)
+				}
+				variant, err := os.ReadFile("metadata/ram/19XX-HIGH-SCORES.RAM")
+				if err != nil || !bytes.Equal(variant, stock) {
+					t.Fatalf("variant must use the Game Bub EEPROM window: %v", err)
+				}
+				if dip, err := os.ReadFile("metadata/dip/19xx-high-scores.dip"); err != nil || string(dip) != "ffff" {
+					t.Errorf("variant DIP = %q, %v", dip, err)
+				}
 				for set, want := range map[string][]byte{
-					"19xx": {5, 0x80}, "19xx-high-scores": {5, 0x80}, "sfa3": {0, 0xa5},
+					"19xx": {5, 0x80, 0, 0}, "19xx-high-scores": {5, 0x80, 0, 0}, "sfa3": {0, 0xa5, 0, 0},
 				} {
 					got, err := os.ReadFile("metadata/mod/" + set + ".mod")
 					if err != nil || !bytes.Equal(got, want) {
@@ -268,6 +289,64 @@ func TestGamebubRotationSettings(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestGamebubSPIWords(t *testing.T) {
+	t.Chdir(t.TempDir())
+	sets := map[string]mra.SetFiles{
+		"short": {DIP: []byte("8f"), MOD: []byte{5, 0x80}},
+		"long":  {DIP: []byte("123456"), MOD: []byte{1, 0x80, 3}},
+	}
+	if err := writeGamebubSetFiles(sets, true, true); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string][]byte{
+		"dip/short.dip": []byte("ff8f"), "dip/long.dip": []byte("ff123456"),
+		"mod/short.mod": {5, 0x80, 0, 0}, "mod/long.mod": {1, 0x80, 3, 0},
+	} {
+		if got, err := os.ReadFile(filepath.Join("metadata", path)); err != nil || !bytes.Equal(got, want) {
+			t.Errorf("%s = %x, %v, want %x", path, got, err, want)
+		}
+	}
+}
+
+func TestGamebubDependentFiles(t *testing.T) {
+	t.Cleanup(macros.Backup())
+	t.Setenv("JTFRAME_SOURCE_COMMIT", "0123abcd")
+	t.Chdir(t.TempDir())
+	for _, tc := range []struct {
+		core, flags, set, dip string
+		ramSize               int
+	}{
+		{"shouse", "", "splatter", "ffff", 2048},
+		{"riders", "", "ssriders", "", 128},
+		{"rungun", "", "rungun", "ff8f", 128},
+		{"rungun", "GAMEBUB_DIP=0xffffffff", "rungun", "", 128},
+		{"tmnt", "", "tmnt", "ffff5eff", 0},
+		{"gng", "", "gng", "fbdf", 0},
+	} {
+		fl := file_list{args: Args{Corename: tc.core, Target: "gamebub", Format: "syn", AddMacro: tc.flags}}
+		if err := fl.prepare_macros(); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeGamebubMetadata(tc.core); err != nil {
+			t.Fatal(err)
+		}
+		dip, err := os.ReadFile("metadata/dip/" + tc.set + ".dip")
+		if string(dip) != tc.dip || (tc.dip == "" && !os.IsNotExist(err)) {
+			t.Errorf("%s %s DIP = %q, %v, want %q", tc.set, tc.flags, dip, err, tc.dip)
+		}
+		ram, err := os.ReadFile("metadata/ram/" + strings.ToUpper(tc.set) + ".RAM")
+		if len(ram) != tc.ramSize || (tc.ramSize == 0 && !os.IsNotExist(err)) {
+			t.Errorf("%s EEPROM size %d, %v, want %d", tc.set, len(ram), err, tc.ramSize)
+		}
+		if tc.core == "shouse" {
+			want, err := os.ReadFile(common.ConfigFilePath(tc.core, tc.set+".nvm"))
+			if err != nil || !bytes.Equal(ram, want) {
+				t.Errorf("EEPROM differs from %s.nvm: %v", tc.set, err)
+			}
+		}
 	}
 }
 

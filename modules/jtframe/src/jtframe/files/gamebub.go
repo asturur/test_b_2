@@ -232,11 +232,8 @@ func dumpGamebub(core string, files []string) error {
 // each accompanying .dip, .RAM and .mod from the ROM selected at load time.
 func writeGamebubMetadata(core string) error {
 	lcdRotation := macros.IsSet("JTFRAME_VERTICAL") && !macros.IsSet("GAMEBUB_FB_SRAM")
-	var mods map[string][]byte
-	if lcdRotation {
-		mods = make(map[string][]byte)
-	}
-	meta, err := mra.ReadCoreROMInfo(core, mods)
+	sets := make(map[string]mra.SetFiles)
+	meta, err := mra.ReadCoreROMInfo(core, sets)
 	if err != nil {
 		return fmt.Errorf("Game Bub: %w", err)
 	}
@@ -273,7 +270,7 @@ func writeGamebubMetadata(core string) error {
 	if title == "" {
 		title = macros.Get("CORENAME")
 	}
-	if err := writeGamebubMods(mods); err != nil {
+	if err := writeGamebubSetFiles(sets, useDIPFile, lcdRotation); err != nil {
 		return err
 	}
 	data := struct {
@@ -304,27 +301,64 @@ func writeGamebubMetadata(core string) error {
 	return nil
 }
 
-func writeGamebubMods(mods map[string][]byte) error {
-	// A reused build directory can switch to another core or an SRAM build.
-	previous, err := filepath.Glob("metadata/mod/*.mod")
-	if err != nil {
-		return err
-	}
-	for _, path := range previous {
-		if err := os.Remove(path); err != nil {
+func writeGamebubSetFiles(sets map[string]mra.SetFiles, useDIPFile, lcdRotation bool) error {
+	// Regeneration can change both the set list and the enabled file slots.
+	for _, pattern := range []string{"dip/*.dip", "ram/*.RAM", "mod/*.mod"} {
+		previous, err := filepath.Glob(filepath.Join("metadata", pattern))
+		if err != nil {
 			return err
 		}
-	}
-	if len(mods) != 0 {
-		if err := os.MkdirAll("metadata/mod", 0755); err != nil {
-			return err
-		}
-		valid := regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-		for set, binary := range mods {
-			if !valid.MatchString(set) {
-				return fmt.Errorf("invalid Game Bub set name %q", set)
+		for _, path := range previous {
+			if err := os.Remove(path); err != nil {
+				return err
 			}
-			if err := os.WriteFile(filepath.Join("metadata", "mod", set+".mod"), binary, 0644); err != nil {
+		}
+	}
+	write := func(dir, name string, data []byte) error {
+		path := filepath.Join("metadata", dir)
+		if err := os.MkdirAll(path, 0755); err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(path, name), data, 0644)
+	}
+	valid := regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+	for set, files := range sets {
+		if !valid.MatchString(set) {
+			return fmt.Errorf("invalid Game Bub set name %q", set)
+		}
+		if useDIPFile && len(files.DIP) > 0 {
+			// SPI sends complete 32-bit words. DIP text is MSB first, so
+			// extend with an inactive byte before the original digits.
+			if len(files.DIP) == 2 || len(files.DIP) == 6 {
+				files.DIP = append([]byte("ff"), files.DIP...)
+			}
+			if len(files.DIP) != 4 && len(files.DIP) != 8 {
+				return fmt.Errorf("invalid Game Bub DIP size for %s", set)
+			}
+			if _, err := strconv.ParseUint(string(files.DIP), 16, 32); err != nil {
+				return fmt.Errorf("invalid Game Bub DIP for %s: %w", set, err)
+			}
+			if err := write("dip", set+".dip", files.DIP); err != nil {
+				return err
+			}
+		}
+		if len(files.RAM) > 0 {
+			if len(files.RAM)%4 != 0 {
+				return fmt.Errorf("unaligned Game Bub EEPROM for %s", set)
+			}
+			if err := write("ram", strings.ToUpper(set)+".RAM", files.RAM); err != nil {
+				return err
+			}
+		}
+		if lcdRotation {
+			// The first binary byte contains orientation. Pad at the end
+			// without modifying the native JTFRAME or MRA representation.
+			if len(files.MOD) != 2 && len(files.MOD) != 3 {
+				return fmt.Errorf("invalid Game Bub MOD size for %s", set)
+			}
+			var word [4]byte
+			copy(word[:], files.MOD)
+			if err := write("mod", set+".mod", word[:]); err != nil {
 				return err
 			}
 		}

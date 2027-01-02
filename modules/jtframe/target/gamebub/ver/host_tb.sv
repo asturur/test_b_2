@@ -104,7 +104,7 @@ task automatic check_lcd_rotation;
     access_mem(0,32'h100c,0);
     expect_rotation(1); // Auto, no file
     force dut.dip_flip = 0;
-    load_mod(32'hffff8005,2,1); // MOD before ROM, nonzero padding
+    load_mod(32'h00008005,4,1); // Game Bub MOD before ROM
     access_mem(1,CMD+4,0);
     command('h300,0);
     command('h301,0);
@@ -126,15 +126,19 @@ task automatic check_lcd_rotation;
     access_mem(1,32'h100c,0);
     access_mem(1,32'h1004,0);
     expect_rotation(2);
-    load_mod(32'hff038001,3,1); // ROM first, no XOR
+    load_mod(32'h00038001,4,1); // padded three-byte MOD after ROM
     expect_rotation(3);
     force dut.dip_flip = 0;
     expect_rotation(2);
-    load_mod(32'hffff8004,2,1); // horizontal even with XOR set
+    load_mod(32'h00008004,4,1); // horizontal even with XOR set
     expect_rotation(1);
     load_mod(32'hffff8005,1,1);
     expect_rotation(1);
-    load_mod(32'hffff8005,4,1);
+    load_mod(32'hffff8005,5,1);
+    expect_rotation(1);
+    load_mod(32'hff038001,3,1); // legacy loader with a full write
+    expect_rotation(2);
+    load_mod(0,4,0);
     expect_rotation(1);
     load_mod(0,2,0);
     expect_rotation(1);

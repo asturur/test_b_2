@@ -68,13 +68,18 @@ Use `--clean`, `--output`, `--nocopy`, `--skip`, `-d` and
 and JTAG programming are unavailable for this target.
 
 Copy the corresponding folder from `release/gamebub/cores/` to `/cores/`
-on the microSD card for firmware 1.1 or later. Keep all files together.
-For **LCD rotation → Auto**, copy the matching file from the core's
-`mod/` directory next to your game. For example, copy
-`cores/JTFRAME.CPS2/mod/19xx.mod` next to `19xx.rom`. The catalog is optional.
-Put each assembled `.rom` together with its matching `.dip`, `.mod` and `.RAM`
-files, when generated, in a games folder on the card. Choose the core,
-then choose a ROM. Select inserts a coin and Start starts player one.
+on the microSD card for firmware 1.1 or later. Keep the bitstream and
+three JSON files together. Both local builds and GitHub Actions include
+the available per-game defaults in `dip/`, `ram/` and `mod/` inside the
+core folder. JTFRAME generates these even with `--skipROM`. The CI release
+ZIP also contains the original MRA definitions under `mra/`. You can use
+your own assembled ROMs without the catalog or any MRA files on the card.
+
+Copy the matching files from those directories **beside the ROM** in
+your games folder. For example, for `19xx.rom` use `dip/19xx.dip`,
+`ram/19XX.RAM` and `mod/19xx.mod` from `JTFRAME.CPS2`. Preserve any
+custom DIP settings you already use. Choose the core, then choose a ROM.
+Select inserts a coin and Start starts player one.
 Press Home to open the menu and pause the game. Closing the menu releases
 the pause request when the game regains focus.
 The handheld supplies player-one buttons only. Games that need a pointing
@@ -88,8 +93,9 @@ device rely on JTFRAME's joystick emulation where enabled.
 | `jtcore s16b -t gamebub` | `JTFRAME.S16B` | `goldnaxe.rom` | A attacks, B jumps, X uses magic |
 | `jtcore rungun -t gamebub` | `JTFRAME.RUNGUN` | `rungun.rom` | A shoots/jumps, B passes/steals, X selects |
 
-The standard MRA command produces these files in `rom/`. Use `--path`
-to select a directory of MAME ZIPs outside `~/.mame/roms`.
+The standard MRA command produces ROMs and native JTFRAME files in `rom/`.
+Use the Game Bub release copies of the dependent files for 32-bit SPI
+alignment. Use `--path` to select MAME ZIPs outside `~/.mame/roms`.
 
 ```sh
 jtframe mra gng --setname gng --skipPocket
@@ -165,23 +171,25 @@ The MRA XML stays on the build machine.
 
 * `.dip` holds one to four bytes as ASCII hexadecimal digits. The loader
   uses the byte count from `FileWriteEnd`. Game Bub firmware 1.1.0 uses
-  32-bit SPI file transfers, so JTFRAME prefixes two- and six-digit
-  values with `ff` when writing the file. This pads the most-significant
+  32-bit SPI file transfers, so Game Bub packaging prefixes two- and
+  six-digit values with `ff`. This pads the most-significant
   byte and preserves the DIP settings. Prepend `ff` to existing two- and
-  six-digit files once, or regenerate them with the updated tool.
+  six-digit files once, or copy the padded files from `dip/`.
   If absent, the switches use the MRA defaults for the set matching the core name or
   the sole main set. With neither, all switches start high. An explicit
   `-d GAMEBUB_DIP=...` fixes the value and disables loading `.dip`.
 * `.mod` supplies the game orientation for **LCD rotation → Auto**.
-  JTFRAME generates these two or three binary bytes for each supported set
-  during core packaging, using the same encoder as MRA ROM index 1.
-  This works without ROM archives, generated MRAs or the catalog.
-  Both local builds and CI include the files in `mod/`. The loader accepts file
-  ID 3 at `0x18000000` and ignores the unused bytes of the final word.
-  Only bits 0 and 2 of the first byte affect the LCD.
+  Game Bub packaging appends zero bytes to the two or three binary bytes
+  in MRA ROM index 1 to make one four-byte SPI word. File ID 3 uses address
+  `0x18000000`. Only bits 0 and 2 of the first byte affect the LCD.
+  Update the bitstream and `.mod` files together. Earlier Auto builds
+  reject four-byte files, and firmware 1.1.0 drops incomplete words.
 * `.RAM` initializes EEPROM. Include it for games such as Sunset Riders
   and Run and Gun that need it for correct startup. The firmware reads
-  this file once and does not save changes back to it.
+  this file once and does not save changes back to it. JTFRAME uses the
+  set or parent `.nvm` file when available, otherwise the configured
+  defaults and patches. Variants inherit the stock Game Bub EEPROM size.
+  MiSTer-only save extensions are excluded.
 
 `jtframe files syn` derives the supported file sizes from the core's
 `cfg/mame2mra.toml`, resolved macros and MAME XML. It measures the largest

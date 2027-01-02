@@ -233,9 +233,9 @@ always @(posedge clk) begin
                               end
                               else if (arg == 3 && loading_mod) begin
                                   loading_mod <= 0;
-                                  // FileWriteEnd reports the unpadded byte count.
-                                  // Ignore malformed optional metadata and allow boot.
-                                  if (!mod_written || (file_size != 2 && file_size != 3)) begin
+                                  // Game Bub ships a full SPI word. Accept native
+                                  // lengths too if a loader delivered a complete write.
+                                  if (!mod_written || file_size < 2 || file_size > 4) begin
                                       mod_written <= 0;
                                       {mod_xor, mod_vertical} <= 0;
                                   end else if (rom_seen) begin

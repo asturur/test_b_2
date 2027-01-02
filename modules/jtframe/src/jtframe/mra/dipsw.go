@@ -371,13 +371,7 @@ func get_dipsw_from_mra(root *XMLNode) string {
 }
 
 func save_dip_file(filename, ds string) {
-	text := dip_file_text(ds)
-	// Game Bub sends whole 32-bit SPI words. The file is most-significant
-	// byte first, so prepend an unused all-high DIP byte to preserve the value.
-	if len(text) == 2 || len(text) == 6 {
-		text = "ff" + text
-	}
-	os.WriteFile(filename, []byte(text), 0644)
+	os.WriteFile(filename, []byte(dip_file_text(ds)), 0644)
 }
 
 func dip_file_text(ds string) string {

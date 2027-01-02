@@ -99,7 +99,7 @@ initial begin
     access_mem(1,32'h16000000,32'h01234567);
     command('h301,0);
     if (ram_bytes != 4) $fatal(1,"EEPROM write missing");
-    load_mod(32'hffff8005,2,1); // 19xx.mod after ROM and RAM
+    load_mod(32'h00008005,4,1); // 19xx.mod after ROM and RAM
     force dut.dip_flip = 0;
     command('h102,0);
     command('h100,0);
