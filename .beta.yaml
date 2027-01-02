@@ -1,9 +1,9 @@
 # Remember to update JTFRAME_SKIP when adding
 # or removing betas
-argus:    [ mister, pocket ]
-cps3:     [ mister, pocket ]
-meikyu:   [ mister, pocket ]
-nemsis:   [ mister, pocket ]
-pole:     [ mister, pocket ]
-bombjack: [ mister, pocket ]
-sys1:     [ mister, pocket ]
+argus:    [ mister, pocket, de25 ]
+cps3:     [ mister, pocket, de25 ]
+meikyu:   [ mister, pocket, de25 ]
+nemsis:   [ mister, pocket, de25 ]
+pole:     [ mister, pocket, de25 ]
+bombjack: [ mister, pocket, de25 ]
+sys1:     [ mister, pocket, de25 ]

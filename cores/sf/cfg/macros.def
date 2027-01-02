@@ -33,5 +33,5 @@ JTFRAME_NOSTA
 # it does not fit in SiDi anymore
 JTFRAME_SKIP
 
-[mister]
+[mister|de25]
 JTFRAME_NOHQ2X

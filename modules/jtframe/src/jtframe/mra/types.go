@@ -14,6 +14,7 @@ import (
 
 // Args holds the options of jtframe mra and the state of one Convert run
 type Args struct {
+	Target              string
 	Core                string
 	Verbose             bool
 	Xml_path            string
