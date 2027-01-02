@@ -41,7 +41,7 @@ nvram={defaults=[{machine="alpha", data="01 02 03 04"}]}
 	}
 	check := func(want CoreROMInfo) {
 		t.Helper()
-		got, err := ReadCoreROMInfo("board")
+		got, err := ReadCoreROMInfo("board", nil)
 		if err != nil || got != want {
 			t.Fatalf("got %+v, %v, want %+v", got, err, want)
 		}

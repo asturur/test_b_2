@@ -196,6 +196,8 @@ EOF
     echo core > "$project/metadata/core.json"
     echo files > "$project/metadata/files.json"
     echo settings > "$project/metadata/settings.json"
+    mkdir -p "$project/metadata/mod"
+    printf '\005\200' > "$project/metadata/mod/probe.mod"
     (
         export JTROOT=$entry_root JTFRAME=$entry_root/modules/jtframe CORES=$entry_root/cores
         export JTCORE_DEFAULT= PATH=$entry_root/stub-bin:$PATH
@@ -218,9 +220,10 @@ EOF
         cmp "$project/metadata/core.json" "$package/core.json"
         cmp "$project/metadata/files.json" "$package/files.json"
         cmp "$project/metadata/settings.json" "$package/settings.json"
+        cmp "$project/metadata/mod/probe.mod" "$package/mod/probe.mod"
         [[ ! -e "$package/default.ram" ]]
         "$jtcore_path" probe -t gamebub --skip --nocopy --output "$project" > "$LOG"
-        [[ $(wc -l < "$project/.jtcore-release") -eq 4 ]]
+        [[ $(wc -l < "$project/.jtcore-release") -eq 5 ]]
         while IFS=$'\t' read -r src dst; do
             cmp "$project/$src" "$entry_root/release/$dst"
         done < "$project/.jtcore-release"

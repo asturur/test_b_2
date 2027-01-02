@@ -69,6 +69,9 @@ and JTAG programming are unavailable for this target.
 
 Copy the corresponding folder from `release/gamebub/cores/` to `/cores/`
 on the microSD card for firmware 1.1 or later. Keep all files together.
+For **LCD rotation → Auto**, copy the matching file from the core's
+`mod/` directory next to your game. For example, copy
+`cores/JTFRAME.CPS2/mod/19xx.mod` next to `19xx.rom`. The catalog is optional.
 Put each assembled `.rom` together with its matching `.dip`, `.mod` and `.RAM`
 files, when generated, in a games folder on the card. Choose the core,
 then choose a ROM. Select inserts a coin and Start starts player one.
@@ -168,8 +171,10 @@ The MRA XML stays on the build machine.
   the sole main set. With neither, all switches start high. An explicit
   `-d GAMEBUB_DIP=...` fixes the value and disables loading `.dip`.
 * `.mod` supplies the game orientation for **LCD rotation → Auto**.
-  Keep the original two or three binary bytes from JTFRAME MRA ROM index 1.
-  For example, put `19xx.mod` next to `19xx.rom`. The loader accepts file
+  JTFRAME generates these two or three binary bytes for each supported set
+  during core packaging, using the same encoder as MRA ROM index 1.
+  This works without ROM archives, generated MRAs or the catalog.
+  Both local builds and CI include the files in `mod/`. The loader accepts file
   ID 3 at `0x18000000` and ignores the unused bytes of the final word.
   Only bits 0 and 2 of the first byte affect the LCD.
 * `.RAM` initializes EEPROM. Include it for games such as Sunset Riders

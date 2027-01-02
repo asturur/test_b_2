@@ -192,6 +192,9 @@ func TestGamebubRotationSettings(t *testing.T) {
 			if err := fl.prepare_macros(); err != nil {
 				t.Fatal(err)
 			}
+			if err := writeGamebubMods(map[string][]byte{"stale": {0, 0}}); err != nil {
+				t.Fatal(err)
+			}
 			if err := writeGamebubMetadata(tc.core); err != nil {
 				t.Fatal(err)
 			}
@@ -246,6 +249,23 @@ func TestGamebubRotationSettings(t *testing.T) {
 			}
 			if found != slices.Contains(tc.wantIDs, 2) {
 				t.Errorf("MOD file support = %v, settings %v", found, tc.wantIDs)
+			}
+			if _, err := os.Stat("metadata/mod/stale.mod"); !os.IsNotExist(err) {
+				t.Fatal("stale MOD survived regeneration")
+			}
+			files, err := filepath.Glob("metadata/mod/*.mod")
+			if err != nil || (len(files) != 0) != found {
+				t.Fatalf("unexpected MOD count %d for rotation=%v: %v", len(files), found, err)
+			}
+			if tc.core == "cps2" {
+				for set, want := range map[string][]byte{
+					"19xx": {5, 0x80}, "19xx-high-scores": {5, 0x80}, "sfa3": {0, 0xa5},
+				} {
+					got, err := os.ReadFile("metadata/mod/" + set + ".mod")
+					if err != nil || !bytes.Equal(got, want) {
+						t.Errorf("%s.mod = %x, %v, want %x", set, got, err, want)
+					}
+				}
 			}
 		})
 	}

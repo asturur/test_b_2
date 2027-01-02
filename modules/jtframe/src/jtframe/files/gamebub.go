@@ -231,7 +231,12 @@ func dumpGamebub(core string, files []string) error {
 // A single core package accepts all of its MRA sets. Game Bub resolves
 // each accompanying .dip, .RAM and .mod from the ROM selected at load time.
 func writeGamebubMetadata(core string) error {
-	meta, err := mra.ReadCoreROMInfo(core)
+	lcdRotation := macros.IsSet("JTFRAME_VERTICAL") && !macros.IsSet("GAMEBUB_FB_SRAM")
+	var mods map[string][]byte
+	if lcdRotation {
+		mods = make(map[string][]byte)
+	}
+	meta, err := mra.ReadCoreROMInfo(core, mods)
 	if err != nil {
 		return fmt.Errorf("Game Bub: %w", err)
 	}
@@ -268,6 +273,9 @@ func writeGamebubMetadata(core string) error {
 	if title == "" {
 		title = macros.Get("CORENAME")
 	}
+	if err := writeGamebubMods(mods); err != nil {
+		return err
+	}
 	data := struct {
 		mra.CoreROMInfo
 		Core, Title string
@@ -277,7 +285,7 @@ func writeGamebubMetadata(core string) error {
 		LCDRotation bool
 	}{
 		meta, macros.Get("CORENAME"), title, ramBase, useDIPFile, macros.IsSet("GAMEBUB_HDMI_NATIVE"),
-		macros.IsSet("JTFRAME_VERTICAL") && !macros.IsSet("GAMEBUB_FB_SRAM"),
+		lcdRotation,
 	}
 	for _, name := range []string{"core.json", "files.json", "settings.json"} {
 		path := common.FrameworkPath("target", "gamebub", "metadata", name+".in")
@@ -291,6 +299,34 @@ func writeGamebubMetadata(core string) error {
 		}
 		if err := os.WriteFile(filepath.Join("metadata", name), out.Bytes(), 0644); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+func writeGamebubMods(mods map[string][]byte) error {
+	// A reused build directory can switch to another core or an SRAM build.
+	previous, err := filepath.Glob("metadata/mod/*.mod")
+	if err != nil {
+		return err
+	}
+	for _, path := range previous {
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+	}
+	if len(mods) != 0 {
+		if err := os.MkdirAll("metadata/mod", 0755); err != nil {
+			return err
+		}
+		valid := regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+		for set, binary := range mods {
+			if !valid.MatchString(set) {
+				return fmt.Errorf("invalid Game Bub set name %q", set)
+			}
+			if err := os.WriteFile(filepath.Join("metadata", "mod", set+".mod"), binary, 0644); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
